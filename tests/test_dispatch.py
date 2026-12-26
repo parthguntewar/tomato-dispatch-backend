@@ -1,6 +1,7 @@
 import concurrent.futures
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
@@ -203,6 +204,133 @@ class DispatchTests(unittest.TestCase):
             response = self.s.support(principal,{"order_id":oid,"question":"Where is my order?"})
         self.assertEqual(response["provider"],"local")
         self.assertIn("ready",response["answer"])
+
+    def test_webhook_whitespace_and_forged_malformed_body(self):
+        a = self.actors()
+        body = {"restaurant_id":a["restaurants"][0]["id"],"total":1200}
+        _,o = self.req("/api/orders",body,a["customers"][0]["token"],{"Idempotency-Key":"wh-ws"})
+        raw = json.dumps({"id":"pay-wh-ws","type":"payment.succeeded","data":{"order_id":o["id"],"amount":1200}},separators=(",",":")).encode()
+        t = str(int(time.time()))
+        sig = hmac.new(b"whsec_aiopen_r2_test",t.encode()+b"."+raw,hashlib.sha256).hexdigest()
+        req = urllib.request.Request(
+            self.base+"/api/payments/webhook",
+            data=raw,
+            headers={"Content-Type":"application/json","X-Signature":f" t = {t} , v1 = {sig} "},
+        )
+        with urllib.request.urlopen(req,timeout=10) as res:
+            self.assertEqual(res.status,200)
+            self.assertEqual(json.load(res),{"ok":True,"duplicate":False})
+        bad_req = urllib.request.Request(
+            self.base+"/api/payments/webhook",
+            data=b"{not valid json",
+            headers={"Content-Type":"application/json","X-Signature":f"t={t},v1=deadbeef"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(bad_req,timeout=10)
+        self.assertEqual(err.exception.code,401)
+        payload = json.load(err.exception)
+        self.assertEqual(payload["error"]["code"],"invalid_signature")
+
+    def test_head_health_and_json_method_errors(self):
+        conn = http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=10)
+        try:
+            conn.request("HEAD","/health")
+            res = conn.getresponse()
+            body = res.read()
+            self.assertEqual(res.status,200)
+            self.assertEqual(body,b"")
+            conn.request("DELETE","/api/orders/abc")
+            res = conn.getresponse()
+            payload = json.loads(res.read())
+            self.assertEqual(res.status,405)
+            self.assertEqual(payload["error"]["code"],"method_not_allowed")
+            conn.request("CUSTOMVERB","/health")
+            res = conn.getresponse()
+            payload = json.loads(res.read())
+            self.assertEqual(res.status,501)
+            self.assertEqual(payload["error"]["code"],"not_implemented")
+        finally:
+            conn.close()
+
+    def test_classify_delay_ready_with_rider_and_eta_clamp(self):
+        from tomato.security import verify
+        from tomato.support_ai import answers
+        a = self.actors()
+        oid = self.ready(a,"ready-assigned")
+        self.s.tick()
+        rider = a["riders"][0]
+        _,offers = self.req("/api/riders/"+rider["id"]+"/offers",token=rider["token"])
+        self.req("/api/riders/"+rider["id"]+"/offers/"+offers["offers"][0]["offer_id"]+"/accept",{},rider["token"])
+        principal = verify(self.server.jwt_secret,a["customers"][0]["token"])
+        facts = self.s.support_facts(principal,oid)
+        self.assertEqual(facts["delay_reason"],"rider_en_route_to_restaurant")
+        text = answers({"status":"READY","eta_seconds":0,"delay_reason":"rider_en_route_to_restaurant","late":False})
+        self.assertIn("1 minute.",text["status"])
+        self.assertIn("rider en route to restaurant",text["delay"])
+
+    def test_idempotency_whitespace_and_rate_limit_headers(self):
+        a = self.actors()
+        body = {"restaurant_id":a["restaurants"][0]["id"],"total":1200}
+        code,err = self.req("/api/orders",body,a["customers"][0]["token"],{"Idempotency-Key":"   \t "})
+        self.assertEqual(code,400)
+        self.assertEqual(err["error"]["code"],"invalid_input")
+        # Exhaust /api/eval/actors bucket for a forwarded client IP and confirm Retry-After + /health exemption.
+        for _ in range(10):
+            code,_ = self.req("/api/eval/actors",{"riders":0,"restaurants":0,"customers":0,"near":{"lat":51.5,"lng":-0.12}},
+                              headers={"X-Forwarded-For":"203.0.113.10, 10.0.0.1"})
+            self.assertEqual(code,200)
+        req = urllib.request.Request(
+            self.base+"/api/eval/actors",
+            data=json.dumps({"riders":0,"restaurants":0,"customers":0,"near":{"lat":51.5,"lng":-0.12}}).encode(),
+            headers={"Content-Type":"application/json","X-Forwarded-For":"203.0.113.10, 10.0.0.1"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as http_err:
+            urllib.request.urlopen(req,timeout=10)
+        self.assertEqual(http_err.exception.code,429)
+        self.assertGreaterEqual(int(http_err.exception.headers["Retry-After"]),1)
+        # Different forwarded IP is unaffected.
+        code,_ = self.req("/api/eval/actors",{"riders":0,"restaurants":0,"customers":0,"near":{"lat":51.5,"lng":-0.12}},
+                          headers={"X-Forwarded-For":"203.0.113.20, 10.0.0.1"})
+        self.assertEqual(code,200)
+        # /health is exempt from rate limiting even for the throttled IP.
+        code,_ = self.req("/health",headers={"X-Forwarded-For":"203.0.113.10, 10.0.0.1"})
+        self.assertEqual(code,200)
+
+    def test_sse_replay_preserves_recorded_status_and_closes_on_terminal(self):
+        a = self.actors()
+        oid = self.ready(a,"sse-replay")
+        self.s.tick()
+        rider = a["riders"][0]
+        _,offers = self.req("/api/riders/"+rider["id"]+"/offers",token=rider["token"])
+        self.req("/api/riders/"+rider["id"]+"/offers/"+offers["offers"][0]["offer_id"]+"/accept",{},rider["token"])
+        for status in ("PICKED_UP","DELIVERED"):
+            self.assertEqual(self.req("/api/orders/"+oid+"/status",{"status":status},rider["token"])[0],200)
+        with self.s.db.read() as c:
+            placed_seq = c.execute("SELECT seq FROM events WHERE order_id=? AND kind='status' ORDER BY seq LIMIT 1",(oid,)).fetchone()[0]
+        req = urllib.request.Request(
+            self.base+"/api/orders/"+oid+"/track",
+            headers={"Authorization":"Bearer "+a["customers"][0]["token"],"Last-Event-ID":str(placed_seq)},
+        )
+        with urllib.request.urlopen(req,timeout=5) as stream:
+            raw = stream.read().decode()
+        self.assertIn("event: snapshot",raw)
+        frames = [f for f in raw.split("\n\n") if f.strip()]
+        status_events = []
+        for frame in frames:
+            ev, data = None, None
+            for line in frame.splitlines():
+                if line.startswith("event:"):
+                    ev = line[6:].strip()
+                elif line.startswith("data:"):
+                    data = json.loads(line[5:].strip())
+            if ev == "status":
+                status_events.append(data)
+        self.assertEqual([e["status"] for e in status_events],["ACCEPTED","READY","PICKED_UP","DELIVERED"])
+        for e in status_events:
+            self.assertEqual(e["order_id"],oid)
+            self.assertNotIn("rider_id",e)
+            self.assertNotIn("location",e)
+            self.assertNotIn("eta_seconds",e)
 
 if __name__=="__main__":
     unittest.main()

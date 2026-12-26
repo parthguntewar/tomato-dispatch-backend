@@ -10,12 +10,12 @@ from .db import locate
 from .security import token
 
 class Error(Exception):
-    def __init__(self, status, code, message):
-        self.status, self.code, self.message = status, code, message
+    def __init__(self, status, code, message, headers=None):
+        self.status, self.code, self.message, self.headers = status, code, message, headers or {}
         super().__init__(message)
 
-def fail(status, code, message):
-    raise Error(status, code, message)
+def fail(status, code, message, headers=None):
+    raise Error(status, code, message, headers)
 
 def uid():
     return uuid.uuid4().hex
@@ -94,7 +94,7 @@ class Service:
     def create(self, p, body, key):
         if p["role"] != "customer":
             fail(403,"forbidden","Customer role required")
-        if not isinstance(key,str) or not 1 <= len(key) <= 200:
+        if not isinstance(key,str) or not 1 <= len(key) <= 200 or not key.strip():
             fail(400,"invalid_input","Idempotency-Key is required")
         digest = hashlib.sha256(json.dumps(body,sort_keys=True,separators=(",",":")).encode()).hexdigest()
         with self.db.write() as c:
@@ -119,7 +119,7 @@ class Service:
             c.execute("INSERT INTO orders(id,customer_id,restaurant_id,status,total,lat,lng,destlat,destlng,created,updated) VALUES(?,?,?,'PLACED',?,?,?,?,?,?,?)",
                       (oid,p["sub"],rid,total,restaurant["lat"],restaurant["lng"],a,b,now,now))
             c.execute("INSERT INTO idem VALUES(?,?,?,?)",(p["sub"],key,digest,oid))
-            event(c,oid,"status",{"status":"PLACED"})
+            event(c,oid,"status",{"order_id":oid,"status":"PLACED"})
             return public(order(c,oid))
 
     def status(self, p, oid, target):
@@ -151,7 +151,7 @@ class Service:
             if target == "CANCELLED":
                 c.execute("UPDATE offers SET state='cancelled' WHERE order_id=? AND state='pending'",(oid,))
                 c.execute("DELETE FROM jobs WHERE ref=? AND kind='dispatch'",(oid,))
-            event(c,oid,"status",{"status":target})
+            event(c,oid,"status",{"order_id":oid,"status":target})
             return public(order(c,oid))
 
     def location(self, p, rid, body):
@@ -307,6 +307,8 @@ class Service:
             reason = "food_preparation"
         elif r["status"] == "READY" and not r["rider_id"]:
             reason = "awaiting_rider"
+        elif r["status"] == "READY":
+            reason = "rider_en_route_to_restaurant"
         elif r["status"] == "CANCELLED":
             reason = "cancelled"
         elif r["status"] == "DELIVERED":

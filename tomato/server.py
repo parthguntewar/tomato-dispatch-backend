@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -20,6 +21,8 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 256
 
     def allow_request(self, ip, path):
+        if path in ("/health", "/docs", "/openapi.json", "/", "/ui") or path.startswith("/ui/"):
+            return True, 0
         now = time.monotonic()
         rate, burst = (1,10) if path=="/api/eval/actors" else (300,600)
         key = (ip,rate)
@@ -27,10 +30,12 @@ class Server(ThreadingHTTPServer):
             tokens, last = self.buckets.pop(key,(burst,now))
             tokens = min(burst,tokens+(now-last)*rate)
             ok = tokens >= 1
-            self.buckets[key] = (tokens-1 if ok else tokens,now)
+            remaining = tokens-1 if ok else tokens
+            self.buckets[key] = (remaining,now)
             if len(self.buckets)>10000:
                 self.buckets.popitem(last=False)
-            return ok
+            retry_after = 0 if ok else max(1, math.ceil((1 - remaining) / rate))
+            return ok, retry_after
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -38,14 +43,31 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logging.info("%s %s", self.client_address[0], fmt % args)
 
-    def send(self, status, data, content_type="application/json"):
+    def client_ip(self):
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        if forwarded:
+            first = forwarded.split(",", 1)[0].strip()
+            if first:
+                return first[:128]
+        return self.client_address[0]
+
+    def send(self, status, data, content_type="application/json", headers=None, head_only=False):
         raw = json.dumps(data,separators=(",",":")).encode() if content_type=="application/json" else data.encode()
         self.send_response(status)
         self.send_header("Content-Type",content_type)
         self.send_header("Content-Length",str(len(raw)))
         self.send_header("Cache-Control","no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, str(value))
         self.end_headers()
-        self.wfile.write(raw)
+        if not head_only:
+            self.wfile.write(raw)
+
+    def send_error(self, code, message=None, explain=None):
+        text = message or self.responses.get(code, ("Error",))[0]
+        error_code = "not_implemented" if code == 501 else "method_not_allowed" if code == 405 else "bad_request" if code == 400 else "http_error"
+        self.send(code, {"error": {"code": error_code, "message": text}},
+                  head_only=(getattr(self, "command", "") == "HEAD"))
 
     def principal(self):
         h = self.headers.get("Authorization","")
@@ -54,49 +76,78 @@ class Handler(BaseHTTPRequestHandler):
             fail(401,"unauthorized","Valid bearer token required")
         return p
 
-    def body(self):
+    def raw_body(self):
         try:
             n = int(self.headers.get("Content-Length","0"))
-            if n < 0 or n > 1048576:
-                fail(413,"too_large","Request body too large")
-            raw = self.rfile.read(n)
+        except ValueError:
+            fail(400,"invalid_input","Invalid Content-Length")
+        if n < 0 or n > 1048576:
+            fail(413,"too_large","Request body too large")
+        return self.rfile.read(n)
+
+    def parse_json(self, raw):
+        try:
             obj = json.loads(raw)
             if not isinstance(obj,dict):
                 raise ValueError()
-            return obj,raw
+            return obj
         except (ValueError,UnicodeError):
             fail(400,"invalid_input","A JSON object is required")
+
+    def body(self):
+        raw = self.raw_body()
+        return self.parse_json(raw), raw
 
     def do_GET(self):
         self.handle_request("GET")
 
+    def do_HEAD(self):
+        self.handle_request("HEAD")
+
     def do_POST(self):
         self.handle_request("POST")
+
+    def do_PUT(self):
+        self.handle_request("PUT")
+
+    def do_PATCH(self):
+        self.handle_request("PATCH")
+
+    def do_DELETE(self):
+        self.handle_request("DELETE")
+
+    def do_OPTIONS(self):
+        self.handle_request("OPTIONS")
 
     def handle_request(self, method):
         try:
             path = urlsplit(self.path).path
-            if not self.server.allow_request(self.client_address[0],path):
-                fail(429,"rate_limited","Too many requests")
-            self.route(method,path)
+            allowed, retry_after = self.server.allow_request(self.client_ip(), path)
+            if not allowed:
+                fail(429, "rate_limited", "Too many requests", {"Retry-After": str(retry_after)})
+            self.route(method, path)
         except Error as e:
-            self.send(e.status,{"error":{"code":e.code,"message":e.message}})
+            self.send(e.status, {"error": {"code": e.code, "message": e.message}},
+                      headers=e.headers, head_only=(method == "HEAD"))
         except (BrokenPipeError,ConnectionResetError):
             pass
         except Exception:
             logging.exception("Request failed")
             try:
-                self.send(500,{"error":{"code":"internal_error","message":"Internal server error"}})
+                self.send(500, {"error": {"code": "internal_error", "message": "Internal server error"}},
+                          head_only=(method == "HEAD"))
             except OSError:
                 pass
 
     def route(self, method, path):
         s = self.server.service
+        if method in ("GET", "HEAD") and path == "/health":
+            return self.send(200, {"ok": True}, head_only=(method == "HEAD"))
+        if method not in ("GET", "POST"):
+            fail(405, "method_not_allowed", "Method not allowed")
         if method=="GET" and path in ASSETS:
             data, content_type = asset(path)
             return self.send(200,data,content_type)
-        if method=="GET" and path=="/health":
-            return self.send(200,{"ok":True})
         if method=="GET" and path=="/openapi.json":
             return self.send(200,spec())
         if method=="GET" and path=="/docs":
@@ -107,9 +158,10 @@ class Handler(BaseHTTPRequestHandler):
             body,_ = self.body()
             return self.send(200,s.actors(body))
         if method=="POST" and path=="/api/payments/webhook":
-            body,raw = self.body()
+            raw = self.raw_body()
             if not signature_ok(self.server.payment_secret,self.headers.get("X-Signature"),raw):
                 fail(401,"invalid_signature","Invalid or expired payment signature")
+            body = self.parse_json(raw)
             return self.send(200,s.payment(body))
         if method=="POST" and path=="/api/orders":
             p = self.principal()
@@ -172,22 +224,35 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         emit("snapshot",snap)
         # A fresh subscriber needs only events created after its snapshot.
-        if not cursor:
+        replaying = cursor > 0
+        if not replaying:
             cursor = snapshot_cursor
+        is_terminal = snap.get("status") in ("DELIVERED", "CANCELLED")
+        if is_terminal and not replaying:
+            return
         heartbeat = time.monotonic()
-        while not s.stop.wait(0.5):
-            with s.db.read() as c:
+        with s.db.read() as c:
+            while True:
+                saw_terminal = False
                 rows = c.execute("SELECT * FROM events WHERE order_id=? AND seq>? ORDER BY seq LIMIT 100",(oid,cursor)).fetchall()
                 for r in rows:
                     data = json.loads(r["data"])
-                    if r["kind"]=="status":
-                        data = s.tracking(c,oid) | data
-                    emit(r["kind"],data,r["seq"])
+                    emit(r["kind"], data, r["seq"])
                     cursor = r["seq"]
-            if time.monotonic()-heartbeat >= 15:
-                self.wfile.write(b": heartbeat\n\n")
-                self.wfile.flush()
-                heartbeat = time.monotonic()
+                    if r["kind"] == "status" and data.get("status") in ("DELIVERED", "CANCELLED"):
+                        saw_terminal = True
+                if saw_terminal:
+                    return
+                if is_terminal and len(rows) < 100:
+                    return
+                if len(rows) == 100:
+                    continue
+                if time.monotonic()-heartbeat >= 15:
+                    self.wfile.write(b": heartbeat\n\n")
+                    self.wfile.flush()
+                    heartbeat = time.monotonic()
+                if s.stop.wait(0.5):
+                    return
 
 def make_server(host="127.0.0.1",port=8000,db_path="data/tomato.db",jwt_secret="local-dev-jwt-change-me",
                 payment_secret="whsec_aiopen_r2_test",eval_enabled=False):

@@ -17,6 +17,7 @@ let toastTimer = null;
 let offersBusy = false;
 let offerCounts = new Map();
 let selectedRider = "";
+let pingFailures = 0;
 
 function save() {
   try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (_) {}
@@ -49,8 +50,17 @@ async function api(path, {method = "GET", body, token, headers = {}, signal} = {
   if (token) h.Authorization = "Bearer " + token;
   if (body !== undefined) h["Content-Type"] = "application/json";
   const res = await fetch(path, {method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal});
-  const data = await res.json();
-  if (!res.ok) throw new Error((data.error && data.error.message) || "Request failed (" + res.status + ")");
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch (_) {}
+  }
+  if (!res.ok) {
+    const err = new Error((data && data.error && data.error.message) || "Request failed (" + res.status + ")");
+    err.status = res.status;
+    throw err;
+  }
+  if (data === null) throw new Error("Unexpected non-JSON response (" + res.status + ")");
   return data;
 }
 const short = id => id ? id.slice(0, 8) : "—";
@@ -225,8 +235,12 @@ async function pay(o) {
   const hex = [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
   const res = await fetch("/api/payments/webhook", {method: "POST",
     headers: {"Content-Type": "application/json", "X-Signature": "t=" + stamp + ",v1=" + hex}, body});
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "Payment failed");
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch (_) {}
+  }
+  if (!res.ok) throw new Error((data && data.error && data.error.message) || "Payment failed (" + res.status + ")");
   await refreshOrder(o.id);
   toast("Mock payment succeeded.");
 }
@@ -254,6 +268,7 @@ function stopTracking() {
 function selectOrder(id) {
   stopTracking();
   state.active = id;
+  $("track-live").textContent = "Connecting to live tracking…";
   save();
   renderOrders();
   const o = active();
@@ -376,15 +391,20 @@ async function pollAllOffers() {
     } catch (_) {}
   }));
   offerCounts = counts;
-  const current = $("rider").value;
-  const firstWithOffer = state.riders.find(r => counts.get(r.id));
-  if (!counts.get(current) && firstWithOffer && counts.get(current) === 0) selectedRider = firstWithOffer.id;
-  else selectedRider = current;
-  fillSelect("rider", state.riders, "Rider", selectedRider, "Spawn actors first");
+  const select = $("rider");
+  selectedRider = select.value || selectedRider;
+  state.riders.forEach((item, i) => {
+    const opt = [...select.options].find(o => o.value === item.id);
+    if (!opt) return;
+    const next = "Rider " + (i + 1) + " · " + short(item.id) +
+      (counts.get(item.id) ? " · " + counts.get(item.id) + " offers" : "");
+    if (opt.textContent !== next) opt.textContent = next;
+  });
   await refreshOffers();
 }
 $("rider").addEventListener("change", () => {
   selectedRider = $("rider").value;
+  pingFailures = 0;
   refreshOffers();
 });
 async function ping() {
@@ -392,14 +412,34 @@ async function ping() {
   if (!rider || !$("location-form").reportValidity()) return;
   await api("/api/riders/" + rider.id + "/location", {method: "POST", token: rider.token,
     body: {lat: Number($("rider-lat").value), lng: Number($("rider-lng").value)}});
+  pingFailures = 0;
 }
 $("location-form").addEventListener("submit", async e => {
   e.preventDefault();
   try { await ping(); toast("Location sent."); } catch (err) { report(err); }
 });
+async function autoPingTick() {
+  try {
+    await ping();
+  } catch (err) {
+    if (err && (err.status === 401 || err.status === 404)) {
+      pingFailures += 1;
+      if (pingFailures >= 2) {
+        $("auto-ping").checked = false;
+        updateAutoPing();
+        toast("Auto-ping paused after repeated " + err.status + " errors. Respawn actors if the server restarted.", true);
+        return;
+      }
+    } else {
+      pingFailures = 0;
+    }
+    report(err);
+  }
+}
 function updateAutoPing() {
   clearInterval(pingTimer);
-  if ($("auto-ping").checked) pingTimer = setInterval(() => ping().catch(report), 5000);
+  pingFailures = 0;
+  if ($("auto-ping").checked) pingTimer = setInterval(autoPingTick, 5000);
 }
 $("auto-ping").addEventListener("change", updateAutoPing);
 function setChat(open) {

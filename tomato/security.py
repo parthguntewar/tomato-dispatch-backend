@@ -32,7 +32,12 @@ def verify(secret, value):
 
 def signature_ok(secret, header, raw, now=None):
     try:
-        fields = dict(part.split("=",1) for part in header.split(","))
+        fields = {}
+        for part in header.split(","):
+            if not part.strip():
+                continue
+            key, val = part.split("=", 1)
+            fields[key.strip()] = val.strip()
         stamp = int(fields["t"])
         if abs((time.time() if now is None else now)-stamp) > 300:
             return False

@@ -1,5 +1,6 @@
 """Bounded tool calling with an authorization-scoped SQLite tool executor."""
 import json
+import logging
 import math
 import os
 import re
@@ -17,7 +18,11 @@ TOOLS = [
 def answers(facts):
     """Only these database-derived sentences may be returned to the customer."""
     eta = facts["eta_seconds"]
-    suffix = " Estimated arrival in "+str(math.ceil(eta/60))+" minutes." if eta is not None else ""
+    if eta is not None:
+        mins = max(1, math.ceil(eta/60))
+        suffix = f" Estimated arrival in {mins} {'minute' if mins == 1 else 'minutes'}."
+    else:
+        suffix = ""
     status = "Your order is "+facts["status"].lower().replace("_"," ")+"."
     delay = "Current stage: "+facts["delay_reason"].replace("_"," ")+". "
     delay += ("The order has been open for over 10 minutes." if facts["late"]
@@ -83,6 +88,6 @@ def ask(question, read_facts):
                     result = {k:latest[k] for k in fields}
                     result["allowed_answers"] = answers(latest)
                 messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(result)})
-    except (OSError,ValueError,KeyError,IndexError,TypeError):
-        pass
+    except (OSError,ValueError,KeyError,IndexError,TypeError) as exc:
+        logging.warning("Support model request failed; using local fallback: %s", exc)
     return fallback()
