@@ -11,4 +11,8 @@ ASSETS = {
 
 def asset(path):
     filename, content_type = ASSETS[path]
-    return (STATIC / filename).read_text(encoding="utf-8"), content_type
+    target = (STATIC / filename).resolve()
+    root = STATIC.resolve()
+    if root not in target.parents:
+        raise ValueError("Invalid static asset path")
+    return target.read_text(encoding="utf-8"), content_type

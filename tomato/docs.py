@@ -1,6 +1,9 @@
 import json
 
 ROUTES = {
+ "/api/auth/register":{"post":("Register a user account",False)},
+ "/api/auth/login":{"post":("Sign in with email and password",False)},
+ "/api/auth/me":{"get":("Read authenticated user profile",True)},
  "/api/orders":{"post":("Create an order",True)},
  "/api/orders/{id}":{"get":("Read an order",True)},
  "/api/orders/{id}/status":{"post":("Transition order status",True)},
@@ -16,6 +19,8 @@ ROUTES = {
 }
 
 SCHEMAS = {
+ "/api/auth/register":{"email":"string","password":"string","role":"string","location":"object","capacity":"integer"},
+ "/api/auth/login":{"email":"string","password":"string"},
  "/api/orders":{"restaurant_id":"string","total":"integer","delivery_location":"object"},
  "/api/orders/{id}/status":{"status":"string"},
  "/api/riders/{id}/location":{"lat":"number","lng":"number"},

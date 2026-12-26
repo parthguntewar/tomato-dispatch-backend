@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS actors (
  id TEXT PRIMARY KEY, role TEXT NOT NULL, capacity INTEGER NOT NULL DEFAULT 1,
  lat REAL, lng REAL, last_seen REAL
 );
+CREATE TABLE IF NOT EXISTS users (
+ id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('customer','restaurant','rider')),
+ actor_id TEXT NOT NULL, created REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS users_actor ON users(actor_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS rider_geo USING rtree(rid,minlat,maxlat,minlng,maxlng);
 CREATE TABLE IF NOT EXISTS orders (
  id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, restaurant_id TEXT NOT NULL,

@@ -7,35 +7,57 @@ import threading
 import time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .db import Database
 from .docs import HTML, spec
 from .security import verify, signature_ok
-from .service import Service, Error, fail, order, authorize_order
+from .service import Service, Error, fail, normalize_email, order, authorize_order
 from .ui import ASSETS, asset
+
+CSP_STRICT = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+    "base-uri 'self'; form-action 'self'; object-src 'none'"
+)
+CSP_DOCS = (
+    "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-inline'; "
+    "style-src 'self' https://unpkg.com 'unsafe-inline'; "
+    "img-src 'self' data: https://unpkg.com; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+)
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     request_queue_size = 256
 
-    def allow_request(self, ip, path):
-        if path in ("/health", "/docs", "/openapi.json", "/", "/ui") or path.startswith("/ui/"):
-            return True, 0
+    def check_bucket(self, key, rate, burst):
         now = time.monotonic()
-        rate, burst = (1,10) if path=="/api/eval/actors" else (300,600)
-        key = (ip,rate)
         with self.limit_lock:
-            tokens, last = self.buckets.pop(key,(burst,now))
-            tokens = min(burst,tokens+(now-last)*rate)
+            tokens, last = self.buckets.pop(key, (burst, now))
+            tokens = min(burst, tokens + (now - last) * rate)
             ok = tokens >= 1
-            remaining = tokens-1 if ok else tokens
-            self.buckets[key] = (remaining,now)
-            if len(self.buckets)>10000:
+            remaining = tokens - 1 if ok else tokens
+            self.buckets[key] = (remaining, now)
+            if len(self.buckets) > 10000:
                 self.buckets.popitem(last=False)
             retry_after = 0 if ok else max(1, math.ceil((1 - remaining) / rate))
             return ok, retry_after
+
+    def allow_request(self, ip, path):
+        if path in ("/health", "/docs", "/openapi.json", "/", "/ui") or path.startswith("/ui/"):
+            return True, 0
+        if path == "/api/auth/login":
+            return self.check_bucket(("login_ip", ip), 5 / 60, 5)
+        if path == "/api/auth/register":
+            return self.check_bucket(("register_ip", ip), 10 / 60, 10)
+        rate, burst = (1, 10) if path == "/api/eval/actors" else (300, 600)
+        return self.check_bucket((ip, rate), rate, burst)
+
+    def allow_login_email(self, email):
+        key = ("login_email", (email or "")[:254])
+        return self.check_bucket(key, 5 / 60, 5)
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -51,12 +73,23 @@ class Handler(BaseHTTPRequestHandler):
                 return first[:128]
         return self.client_address[0]
 
+    def write_security_headers(self, path=None):
+        req_path = path if path is not None else urlsplit(getattr(self, "path", "/")).path
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP_DOCS if req_path == "/docs" else CSP_STRICT)
+        proto = self.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower() if self.headers else ""
+        if proto == "https":
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
     def send(self, status, data, content_type="application/json", headers=None, head_only=False):
         raw = json.dumps(data,separators=(",",":")).encode() if content_type=="application/json" else data.encode()
         self.send_response(status)
         self.send_header("Content-Type",content_type)
         self.send_header("Content-Length",str(len(raw)))
         self.send_header("Cache-Control","no-store")
+        self.write_security_headers()
         for key, value in (headers or {}).items():
             self.send_header(key, str(value))
         self.end_headers()
@@ -141,6 +174,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method, path):
         s = self.server.service
+        decoded_path = unquote(path)
+        if ".." in path or "\\" in path or ".." in decoded_path or "\\" in decoded_path or "\x00" in decoded_path:
+            fail(400, "invalid_input", "Invalid path")
         if method in ("GET", "HEAD") and path == "/health":
             return self.send(200, {"ok": True}, head_only=(method == "HEAD"))
         if method not in ("GET", "POST"):
@@ -152,6 +188,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,spec())
         if method=="GET" and path=="/docs":
             return self.send(200,HTML,"text/html; charset=utf-8")
+        if method=="POST" and path=="/api/auth/register":
+            body,_ = self.body()
+            return self.send(201,s.register_user(body))
+        if method=="POST" and path=="/api/auth/login":
+            body,_ = self.body()
+            email = normalize_email(body.get("email"))
+            if email:
+                allowed, retry_after = self.server.allow_login_email(email)
+                if not allowed:
+                    fail(429, "rate_limited", "Too many login attempts", {"Retry-After": str(retry_after)})
+            return self.send(200,s.login(body))
+        if method=="GET" and path=="/api/auth/me":
+            p = self.principal()
+            return self.send(200,s.me(p))
         if method=="POST" and path=="/api/eval/actors":
             if not self.server.eval_enabled:
                 fail(404,"not_found","Endpoint disabled")
@@ -216,6 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-cache")
         self.send_header("Connection","close")
         self.send_header("X-Accel-Buffering","no")
+        self.write_security_headers()
         self.end_headers()
         self.close_connection = True
         def emit(kind,data,seq=None):

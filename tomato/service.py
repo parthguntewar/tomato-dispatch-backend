@@ -2,12 +2,25 @@ import hashlib
 import json
 import math
 import re
+import sqlite3
 import threading
 import time
 import uuid
 
 from .db import locate
-from .security import token
+from .security import DUMMY_PASSWORD_HASH, hash_password, token, verify_password
+
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
+PUBLIC_ROLES = ("customer", "restaurant", "rider")
+DEFAULT_LOCATION = {"lat": 12.9716, "lng": 77.5946}
+
+def normalize_email(value):
+    if not isinstance(value, str):
+        return ""
+    return value.strip().lower()
+
+def user_public(row):
+    return {"id": row["id"], "email": row["email"], "role": row["role"], "actor_id": row["actor_id"]}
 
 class Error(Exception):
     def __init__(self, status, code, message, headers=None):
@@ -326,6 +339,68 @@ class Service:
             fail(400,"invalid_input","order_id and question are required")
         from .support_ai import ask
         return ask(question,lambda: self.support_facts(p,oid))
+
+    def register_user(self, body):
+        email = normalize_email(body.get("email"))
+        if not email or len(email) > 254 or not EMAIL_RE.fullmatch(email):
+            fail(400, "invalid_input", "A valid email address is required")
+        password = body.get("password")
+        if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+            fail(400, "invalid_input", "Password must be 8 to 128 characters")
+        role = body.get("role", "customer")
+        if role == "admin":
+            fail(403, "forbidden", "Self-registration as admin is not allowed")
+        if role not in PUBLIC_ROLES:
+            fail(400, "invalid_input", "Role must be customer, restaurant, or rider")
+        lat, lng = coords(body.get("location", DEFAULT_LOCATION))
+        cap = integer(body.get("capacity", 2 if role == "rider" else 1), 1, 10, "capacity")
+        password_hash = hash_password(password)
+        user_id, actor_id, now = uid(), uid(), time.time()
+        try:
+            with self.db.write() as c:
+                if c.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
+                    fail(409, "email_exists", "An account with this email already exists")
+                c.execute(
+                    "INSERT INTO actors(id,role,capacity,lat,lng,last_seen) VALUES(?,?,?,?,?,?)",
+                    (actor_id, role, cap if role == "rider" else 1, lat, lng, now if role == "rider" else None),
+                )
+                if role == "rider":
+                    locate(c, actor_id, lat, lng, now)
+                c.execute(
+                    "INSERT INTO users(id,email,password_hash,role,actor_id,created) VALUES(?,?,?,?,?,?)",
+                    (user_id, email, password_hash, role, actor_id, now),
+                )
+        except sqlite3.IntegrityError:
+            fail(409, "email_exists", "An account with this email already exists")
+        user = {"id": user_id, "email": email, "role": role, "actor_id": actor_id}
+        return {"token": token(self.secret, actor_id, role), "user": user}
+
+    def login(self, body):
+        email = normalize_email(body.get("email"))
+        password = body.get("password")
+        valid_pw = isinstance(password, str) and 1 <= len(password) <= 256
+        row = None
+        if email and len(email) <= 254:
+            with self.db.read() as c:
+                row = c.execute(
+                    "SELECT id,email,password_hash,role,actor_id FROM users WHERE email=?",
+                    (email,),
+                ).fetchone()
+        stored = row["password_hash"] if row else DUMMY_PASSWORD_HASH
+        ok = verify_password(password if valid_pw else "", stored)
+        if not row or not valid_pw or not ok or row["role"] not in PUBLIC_ROLES:
+            fail(401, "invalid_credentials", "Invalid email or password")
+        return {"token": token(self.secret, row["actor_id"], row["role"]), "user": user_public(row)}
+
+    def me(self, p):
+        with self.db.read() as c:
+            row = c.execute(
+                "SELECT id,email,role,actor_id FROM users WHERE actor_id=? AND role=?",
+                (p["sub"], p["role"]),
+            ).fetchone()
+        if not row:
+            fail(401, "unauthorized", "Valid user session required")
+        return {"user": user_public(row)}
 
     def register(self, p, body):
         if p["role"] != "admin":

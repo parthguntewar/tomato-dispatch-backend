@@ -113,6 +113,81 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .docs-link { border: 1px solid #ded9dc; background: #fff; }
 .docs-link .icon { width: 15px; height: 15px; }
 .docs-link:hover { border-color: var(--red); color: var(--red); background: #fffafa; }
+.nav-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-weight: 720;
+  font-size: 12.5px;
+  color: #fff;
+  background: var(--red);
+  box-shadow: 0 3px 10px rgba(226, 55, 68, .22);
+  white-space: nowrap;
+  transition: background .15s, transform .12s;
+}
+.nav-auth-btn:hover { background: var(--red-dark); transform: translateY(-1px); }
+.nav-auth-btn .icon { width: 15px; height: 15px; }
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px 4px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  max-width: 260px;
+}
+.user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #f04850, var(--red-dark));
+  flex: 0 0 auto;
+}
+.user-email {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-role {
+  font-size: 10px;
+  font-weight: 780;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--red-soft);
+  color: var(--red-dark);
+  border: 1px solid var(--red-border);
+  white-space: nowrap;
+}
+.signout-btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: #f5f1f3;
+  color: #5c535a;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  transition: background .15s, color .15s;
+}
+.signout-btn:hover { background: var(--red-soft); color: var(--red-dark); }
+.signout-btn .icon { width: 14px; height: 14px; }
 
 main { padding: 24px 0 44px; }
 
@@ -799,6 +874,117 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6p
 .toast.error { background: #ad2132; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
+/* Auth Modal */
+.auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(24, 15, 19, .54);
+  backdrop-filter: blur(5px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  animation: fadeUp .16s ease;
+}
+.auth-card {
+  width: min(440px, 100%);
+  background: #fff;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(24, 12, 16, .34);
+  border: 1px solid var(--line);
+}
+.auth-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px;
+  color: #fff;
+  background: radial-gradient(circle at 90% 0%, #ff7a6b 0, transparent 48%), linear-gradient(122deg, #a71c36, var(--red));
+}
+.auth-brand { display: flex; align-items: center; gap: 12px; }
+.auth-shield {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .18);
+  border: 1px solid rgba(255, 255, 255, .3);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.auth-shield .icon { width: 22px; height: 22px; }
+.auth-head h2 { font-size: 20px; letter-spacing: -.5px; margin: 0; color: #fff; }
+.auth-head p { font-size: 12px; color: #ffe7e9; margin: 2px 0 0; }
+.auth-body { padding: 20px 22px 22px; display: grid; gap: 14px; }
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1ecef;
+}
+.auth-tab {
+  border: 0;
+  background: transparent;
+  color: #625860;
+  font-weight: 720;
+  font-size: 13px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.auth-tab.active { background: #fff; color: var(--red-dark); box-shadow: 0 2px 8px rgba(39, 24, 27, .09); }
+.auth-error {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--red-soft);
+  border: 1px solid var(--red-border);
+  color: var(--red-dark);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.auth-form { display: grid; gap: 12px; }
+.role-picker { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.role-picker legend { font-size: 12px; font-weight: 660; color: #4c454a; margin-bottom: 6px; padding: 0; }
+.role-option { cursor: pointer; display: block; }
+.role-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.role-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1.5px solid #e2dce0;
+  background: #faf8f9;
+  color: #544b52;
+  font-size: 12px;
+  font-weight: 700;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.role-card .icon { width: 18px; height: 18px; }
+.role-option input:checked + .role-card {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red-dark);
+}
+.role-option input:focus-visible + .role-card { outline: 3px solid #ef8b98; outline-offset: 2px; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  color: #928990;
+}
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
 /* Responsive */
 @media (max-width: 960px) {
   .tracker-grid { grid-template-columns: 1fr; }
@@ -816,9 +1002,10 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6p
   .brand { font-size: 23px; }
   .brand-mark { width: 29px; height: 29px; margin-right: 5px; border-radius: 9px; }
   .brand-mark .icon { width: 20px; height: 20px; }
-  .nav-divider, .nav-title, .health-path, .docs-link .icon { display: none; }
+  .nav-divider, .nav-title, .health-path, .docs-link .icon, .user-email { display: none; }
   .nav-actions { gap: 6px; }
   .health, .docs-link { padding: 6px 9px; font-size: 11px; }
+  .nav-auth-btn { padding: 6px 10px; font-size: 11px; }
   main { padding-top: 12px; padding-bottom: 84px; }
   .hero { min-height: 185px; padding: 18px; border-radius: 18px; }
   .hero-art { position: absolute; width: 34%; right: 6px; bottom: 8px; opacity: .88; }

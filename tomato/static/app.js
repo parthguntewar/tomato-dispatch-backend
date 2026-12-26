@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const storageKey = "tomato-dispatch-studio-v2";
+const authStorageKey = "tomato-auth-v1";
 const steps = ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED"];
 const DEFAULT_NEAR = {lat: 12.9716, lng: 77.5946};
 const DEFAULT_DEST = {lat: 12.9780, lng: 77.6000};
@@ -11,6 +12,12 @@ let state = blank();
 try {
   const saved = JSON.parse(sessionStorage.getItem(storageKey) || sessionStorage.getItem("tomato-dispatch-studio-v1") || "null");
   if (saved && Array.isArray(saved.riders) && Array.isArray(saved.orders)) state = {...state, ...saved};
+} catch (_) {}
+
+let authSession = null;
+try {
+  const savedAuth = JSON.parse(sessionStorage.getItem(authStorageKey) || "null");
+  if (savedAuth && typeof savedAuth.token === "string" && savedAuth.user && savedAuth.user.actor_id) authSession = savedAuth;
 } catch (_) {}
 
 let trackingController = null;
@@ -99,6 +106,9 @@ async function api(path, {method = "GET", body, token, headers = {}, signal} = {
     try { data = JSON.parse(text); } catch (_) {}
   }
   if (!res.ok) {
+    if (res.status === 401 && authSession && token && token === authSession.token) {
+      clearAuth(false);
+    }
     const err = new Error((data && data.error && data.error.message) || "Request failed (" + res.status + ")");
     err.status = res.status;
     throw err;
@@ -1022,10 +1032,153 @@ $("chat-form").addEventListener("submit", e => {
 });
 document.querySelectorAll("[data-question]").forEach(el => el.addEventListener("click", () => ask(el.dataset.question)));
 
+/* Auth Modal & Session */
+function saveAuth() {
+  try {
+    if (authSession) sessionStorage.setItem(authStorageKey, JSON.stringify(authSession));
+    else sessionStorage.removeItem(authStorageKey);
+  } catch (_) {}
+}
+function attachAuthActor(session) {
+  if (!session || !session.user) return;
+  const bucket = session.user.role + "s";
+  if (!Array.isArray(state[bucket])) return;
+  const existing = state[bucket].find(a => a.id === session.user.actor_id);
+  if (existing) existing.token = session.token;
+  else state[bucket].push({id: session.user.actor_id, token: session.token, coords: DEFAULT_NEAR, fromAuth: true});
+  if (session.user.role === "rider") selectedRider = session.user.actor_id;
+  save();
+  renderActors();
+}
+function clearAuth(announce = true) {
+  const prev = authSession;
+  authSession = null;
+  saveAuth();
+  if (prev && prev.user) {
+    const bucket = prev.user.role + "s";
+    if (Array.isArray(state[bucket])) {
+      state[bucket] = state[bucket].filter(a => !(a.id === prev.user.actor_id && a.fromAuth));
+    }
+    save();
+    renderActors();
+  }
+  renderAuthBar();
+  if (announce) toast("Signed out cleanly.", "info");
+}
+function renderAuthBar() {
+  const signedIn = !!(authSession && authSession.user);
+  $("open-auth").hidden = signedIn;
+  $("user-chip").hidden = !signedIn;
+  if (signedIn) {
+    const u = authSession.user;
+    $("user-avatar").textContent = (u.email || "U").slice(0, 1).toUpperCase();
+    $("user-email").textContent = u.email || "";
+    $("user-role").textContent = u.role || "";
+  }
+}
+function setAuthMode(mode) {
+  const isLogin = mode === "login";
+  $("auth-tab-login").classList.toggle("active", isLogin);
+  $("auth-tab-login").setAttribute("aria-selected", String(isLogin));
+  $("auth-tab-register").classList.toggle("active", !isLogin);
+  $("auth-tab-register").setAttribute("aria-selected", String(!isLogin));
+  $("login-form").hidden = !isLogin;
+  $("register-form").hidden = isLogin;
+  $("auth-error").hidden = true;
+}
+function openAuthModal(mode = "login") {
+  setAuthMode(mode);
+  $("auth-modal").hidden = false;
+  (mode === "login" ? $("login-email") : $("reg-email")).focus();
+}
+function closeAuthModal() {
+  $("auth-modal").hidden = true;
+  $("auth-error").hidden = true;
+}
+function showAuthError(msg) {
+  const el = $("auth-error");
+  el.textContent = msg;
+  el.hidden = false;
+}
+$("open-auth").addEventListener("click", () => openAuthModal("login"));
+$("auth-close").addEventListener("click", closeAuthModal);
+$("auth-modal").addEventListener("click", e => { if (e.target === $("auth-modal")) closeAuthModal(); });
+$("auth-tab-login").addEventListener("click", () => setAuthMode("login"));
+$("auth-tab-register").addEventListener("click", () => setAuthMode("register"));
+$("sign-out").addEventListener("click", () => clearAuth(true));
+$("auth-demo-btn").addEventListener("click", () => {
+  closeAuthModal();
+  runQuickDemo();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("auth-modal").hidden) closeAuthModal();
+});
+
+$("login-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("auth-error").hidden = true;
+  try {
+    await withBusy($("login-submit"), async () => {
+      const data = await api("/api/auth/login", {
+        method: "POST",
+        body: {email: $("login-email").value.trim(), password: $("login-password").value},
+      });
+      authSession = {token: data.token, user: data.user};
+      saveAuth();
+      attachAuthActor(authSession);
+      renderAuthBar();
+      $("login-password").value = "";
+      closeAuthModal();
+      toast("Signed in as " + data.user.email + " (" + data.user.role + ").", "success");
+    });
+  } catch (err) {
+    showAuthError(err.message || "Sign in failed.");
+  }
+});
+
+$("register-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("auth-error").hidden = true;
+  const roleEl = document.querySelector('input[name="reg-role"]:checked');
+  const role = roleEl ? roleEl.value : "customer";
+  try {
+    await withBusy($("reg-submit"), async () => {
+      const data = await api("/api/auth/register", {
+        method: "POST",
+        body: {email: $("reg-email").value.trim(), password: $("reg-password").value, role},
+      });
+      authSession = {token: data.token, user: data.user};
+      saveAuth();
+      attachAuthActor(authSession);
+      renderAuthBar();
+      $("reg-password").value = "";
+      closeAuthModal();
+      toast("Account created! Welcome, " + data.user.email + ".", "success");
+    });
+  } catch (err) {
+    showAuthError(err.message || "Registration failed.");
+  }
+});
+
+async function verifySavedAuth() {
+  if (!authSession || !authSession.token) return;
+  try {
+    const data = await api("/api/auth/me", {token: authSession.token});
+    authSession.user = data.user;
+    saveAuth();
+    attachAuthActor(authSession);
+    renderAuthBar();
+  } catch (err) {
+    if (err && err.status === 401) clearAuth(false);
+  }
+}
+
 /* Init */
 renderActors();
+renderAuthBar();
 if (state.active && active()) selectOrder(state.active);
 else renderOrders();
+verifySavedAuth();
 health();
 pollAllOffers();
 setInterval(health, 20000);
