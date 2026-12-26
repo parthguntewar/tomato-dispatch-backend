@@ -4,8 +4,13 @@ const $ = id => document.getElementById(id);
 const storageKey = "tomato-dispatch-studio-v2";
 const authStorageKey = "tomato-auth-v1";
 const steps = ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED"];
-const DEFAULT_NEAR = {lat: 12.9716, lng: 77.5946};
-const DEFAULT_DEST = {lat: 12.9780, lng: 77.6000};
+const DEFAULT_NEAR = {lat: 12.9784, lng: 77.6408};
+const DEFAULT_RIDER_START = {lat: 12.9698, lng: 77.6412};
+const DEFAULT_DEST = {lat: 12.9726, lng: 77.6197};
+
+/* Real Bengaluru road-snapped OSRM fallback geometry (Indiranagar -> Kitchen -> Ulsoor/Trinity) */
+const FALLBACK_LEG1 = [[12.969804,77.641265],[12.970068,77.641249],[12.970132,77.641244],[12.9702,77.641239],[12.970244,77.641238],[12.970318,77.641234],[12.972656,77.641102],[12.973414,77.641056],[12.973759,77.641039],[12.973848,77.641036],[12.976073,77.640941],[12.977329,77.640873],[12.977458,77.640867],[12.977696,77.640856],[12.978023,77.640834],[12.978022,77.640778],[12.978007,77.640296]];
+const FALLBACK_LEG2 = [[12.978007,77.640296],[12.977962,77.638871],[12.978221,77.63886],[12.978238,77.638859],[12.978271,77.638858],[12.97827,77.638811],[12.978255,77.638318],[12.978247,77.638034],[12.978246,77.637939],[12.978235,77.637549],[12.978214,77.636852],[12.978213,77.636792],[12.978213,77.63674],[12.978218,77.636655],[12.978208,77.636263],[12.978203,77.636077],[12.978195,77.635646],[12.978164,77.634818],[12.978131,77.633687],[12.97812,77.633395],[12.978104,77.633067],[12.978101,77.632924],[12.978101,77.632905],[12.9781,77.632886],[12.978108,77.632649],[12.978123,77.632366],[12.978138,77.632126],[12.978142,77.632072],[12.978165,77.631852],[12.978194,77.631594],[12.978274,77.630724],[12.978301,77.630445],[12.978318,77.63028],[12.978341,77.630057],[12.978366,77.62975],[12.978451,77.628968],[12.978433,77.628894],[12.978377,77.628784],[12.978288,77.628682],[12.978255,77.628651],[12.978202,77.628582],[12.978047,77.628452],[12.978026,77.628434],[12.977909,77.628292],[12.977833,77.628159],[12.977794,77.628091],[12.977703,77.627894],[12.977588,77.627642],[12.977475,77.627459],[12.977464,77.627448],[12.977393,77.627378],[12.977291,77.627276],[12.977189,77.627201],[12.977053,77.627118],[12.976549,77.626805],[12.976436,77.626719],[12.975944,77.626345],[12.975748,77.6262],[12.975682,77.62615],[12.975575,77.626066],[12.975447,77.625952],[12.975328,77.62583],[12.97522,77.625708],[12.975149,77.625615],[12.975079,77.625512],[12.974993,77.625372],[12.974948,77.625299],[12.974931,77.625274],[12.97473,77.624959],[12.974478,77.624574],[12.974354,77.624364],[12.974158,77.624048],[12.973962,77.623732],[12.973794,77.623452],[12.973627,77.623185],[12.973486,77.622949],[12.973343,77.622704],[12.97323,77.622482],[12.973188,77.622381],[12.973126,77.622184],[12.973041,77.621968],[12.973004,77.621872],[12.972926,77.621669],[12.972871,77.621523],[12.972804,77.621309],[12.972749,77.621065],[12.97271,77.620891],[12.972682,77.620725],[12.972662,77.620545],[12.972657,77.620493],[12.972644,77.620329],[12.972645,77.620245],[12.972647,77.620224],[12.972669,77.62011],[12.972677,77.62003],[12.972671,77.619885],[12.972584,77.619708],[12.972583,77.619704]];
 const blank = () => ({riders: [], restaurants: [], customers: [], orders: [], active: ""});
 
 let state = blank();
@@ -31,6 +36,23 @@ let pingFailures = 0;
 let activeTab = "tracker";
 let demoController = null;
 let demoRunning = false;
+let leafletMap = null;
+let kitchenMarker = null;
+let customerMarker = null;
+let riderMarker = null;
+let riderArrowEl = null;
+let pickupLineRemain = null;
+let deliveryLineDone = null;
+let deliveryLineRemain = null;
+let fittedOrderId = "";
+let activeLeg1 = null;
+let activeLeg2 = null;
+let routeOrderId = "";
+let routeBusy = false;
+let riderAnimFrame = null;
+let lastRiderPos = null;
+let lastRiderLeg = "";
+const routeCache = new Map();
 
 function save() {
   try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (_) {}
@@ -148,6 +170,9 @@ function switchTab(name) {
     panel.hidden = !on;
     panel.classList.toggle("active", on);
   });
+  if (name === "tracker" && leafletMap) {
+    setTimeout(() => { leafletMap.invalidateSize(); }, 50);
+  }
 }
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -276,7 +301,7 @@ function renderKPIs() {
   else { chip.hidden = true; }
 }
 
-/* Inline SVG Mini-Map */
+/* Live Leaflet Street Map & Road-Following Routes */
 function getOrderCoords(o) {
   const rest = o.restaurant_location || actor("restaurants", o.restaurant_id)?.coords || actorSpawnCoords(DEFAULT_NEAR, 0);
   const dest = o.delivery_location || DEFAULT_DEST;
@@ -285,65 +310,231 @@ function getOrderCoords(o) {
     : null;
   return {rest, dest, riderLoc};
 }
-function projectMapPoints(rest, dest, riderLoc) {
-  const pts = [rest, dest];
-  if (riderLoc) pts.push(riderLoc);
-  let minLat = Math.min(...pts.map(p => p.lat));
-  let maxLat = Math.max(...pts.map(p => p.lat));
-  let minLng = Math.min(...pts.map(p => p.lng));
-  let maxLng = Math.max(...pts.map(p => p.lng));
-  const spanLat = Math.max(0.0028, maxLat - minLat);
-  const spanLng = Math.max(0.0036, maxLng - minLng);
-  const cLat = (minLat + maxLat) / 2;
-  const cLng = (minLng + maxLng) / 2;
-  minLat = cLat - spanLat * 0.68;
-  maxLat = cLat + spanLat * 0.68;
-  minLng = cLng - spanLng * 0.68;
-  maxLng = cLng + spanLng * 0.68;
-  const padX = 76, padY = 58, W = 560, H = 280;
-  const proj = p => ({
-    x: padX + ((p.lng - minLng) / (maxLng - minLng)) * (W - padX * 2),
-    y: H - padY - ((p.lat - minLat) / (maxLat - minLat)) * (H - padY * 2),
-  });
-  return {restPt: proj(rest), destPt: proj(dest), riderPt: riderLoc ? proj(riderLoc) : null};
+function routeKey(a, b) {
+  return `${a.lat.toFixed(4)},${a.lng.toFixed(4)}->${b.lat.toFixed(4)},${b.lng.toFixed(4)}`;
+}
+async function fetchRoadRoute(from, to, fallback) {
+  const key = routeKey(from, to);
+  if (routeCache.has(key)) return routeCache.get(key);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const res = await fetch(url, {signal: ctl.signal});
+    if (!res.ok) throw new Error("OSRM HTTP " + res.status);
+    const data = await res.json();
+    const coords = data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+      const latlngs = coords.map(([lng, lat]) => [lat, lng]);
+      routeCache.set(key, latlngs);
+      return latlngs;
+    }
+  } catch (_) {
+    // Fall back to pre-baked real Bengaluru street geometry when OSRM is unreachable/rate-limited.
+  } finally {
+    clearTimeout(timer);
+  }
+  const fb = fallback || [[from.lat, from.lng], [to.lat, to.lng]];
+  routeCache.set(key, fb);
+  return fb;
+}
+function bearingDeg(a, b) {
+  const rad = x => x * Math.PI / 180;
+  const dLng = rad(b[1] - a[1]);
+  const p = rad(a[0]), q = rad(b[0]);
+  const y = Math.sin(dLng) * Math.cos(q);
+  const x = Math.cos(p) * Math.sin(q) - Math.sin(p) * Math.cos(q) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+}
+function routeLength(pts) {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += haversineMeters({lat: pts[i - 1][0], lng: pts[i - 1][1]}, {lat: pts[i][0], lng: pts[i][1]});
+  }
+  return total;
+}
+function sampleRoutePoints(pts, count) {
+  if (!Array.isArray(pts) || pts.length < 2 || count <= 1) return pts || [];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    cum.push(cum[i - 1] + haversineMeters({lat: pts[i - 1][0], lng: pts[i - 1][1]}, {lat: pts[i][0], lng: pts[i][1]}));
+  }
+  const total = cum[cum.length - 1];
+  if (total === 0) return [pts[0], pts[pts.length - 1]];
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const target = (total * k) / (count - 1);
+    let idx = 1;
+    while (idx < cum.length - 1 && cum[idx] < target) idx++;
+    const segLen = cum[idx] - cum[idx - 1];
+    const t = segLen > 0 ? Math.max(0, Math.min(1, (target - cum[idx - 1]) / segLen)) : 0;
+    const p0 = pts[idx - 1], p1 = pts[idx];
+    out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
+  }
+  return out;
+}
+function nearestIndexOnRoute(pts, loc) {
+  if (!pts || !pts.length || !loc) return 0;
+  let best = 0, bestDist = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const d = haversineMeters({lat: pts[i][0], lng: pts[i][1]}, loc);
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  return best;
+}
+function makePinEl(kind, iconName, text) {
+  const wrap = node("div", "lm-pin " + kind);
+  const circle = node("div", "lm-pin-circle");
+  circle.append(icon(iconName));
+  wrap.append(circle, node("span", "lm-pin-label", text));
+  return wrap;
+}
+function makeRiderEl() {
+  const wrap = node("div", "lm-rider");
+  wrap.append(node("span", "lm-rider-pulse"));
+  const core = node("div", "lm-rider-core");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "lm-rider-arrow");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  arrow.setAttribute("d", "M12 3 20 20l-8-4-8 4Z");
+  svg.append(arrow);
+  core.append(svg);
+  wrap.append(core);
+  riderArrowEl = svg;
+  return wrap;
+}
+function ensureLeafletMap(center) {
+  if (!window.L) return null;
+  if (!leafletMap) {
+    leafletMap = window.L.map("live-map", {
+      center: [center.lat, center.lng],
+      zoom: 14,
+      zoomControl: true,
+      scrollWheelZoom: true,
+    });
+    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap",
+    }).addTo(leafletMap);
+    pickupLineRemain = window.L.polyline([], {color: "#64748b", weight: 4, opacity: 0.78, dashArray: "7 8"}).addTo(leafletMap);
+    deliveryLineRemain = window.L.polyline([], {color: "#475569", weight: 4.5, opacity: 0.65, dashArray: "8 8"}).addTo(leafletMap);
+    deliveryLineDone = window.L.polyline([], {color: "#E23744", weight: 5, opacity: 0.96}).addTo(leafletMap);
+  }
+  return leafletMap;
+}
+function fitMapBounds(o) {
+  if (!leafletMap || !o) return;
+  const {rest, dest, riderLoc} = getOrderCoords(o);
+  const pts = [[rest.lat, rest.lng], [dest.lat, dest.lng]];
+  if (riderLoc) pts.push([riderLoc.lat, riderLoc.lng]);
+  if (Array.isArray(activeLeg1)) pts.push(...activeLeg1);
+  if (Array.isArray(activeLeg2)) pts.push(...activeLeg2);
+  const bounds = window.L.latLngBounds(pts);
+  if (bounds.isValid()) leafletMap.fitBounds(bounds, {padding: [56, 56], maxZoom: 16});
+}
+function animateRiderAlongRoute(legPts, startLoc, targetLoc, isDeliveryLeg) {
+  if (!riderMarker || !legPts || legPts.length < 2) return;
+  if (riderAnimFrame) cancelAnimationFrame(riderAnimFrame);
+  const toIdx = nearestIndexOnRoute(legPts, targetLoc);
+  const fromIdx = startLoc ? nearestIndexOnRoute(legPts, startLoc) : toIdx;
+  let path = [];
+  if (fromIdx === toIdx) {
+    path = [[targetLoc.lat, targetLoc.lng]];
+  } else if (toIdx > fromIdx) {
+    path = legPts.slice(fromIdx, toIdx + 1);
+  } else {
+    path = legPts.slice(toIdx, fromIdx + 1).reverse();
+  }
+  if (path.length === 1) {
+    riderMarker.setLatLng(path[0]);
+    const nextPt = legPts[Math.min(legPts.length - 1, toIdx + 1)];
+    if (riderArrowEl && nextPt && (nextPt[0] !== path[0][0] || nextPt[1] !== path[0][1])) {
+      riderArrowEl.style.transform = `rotate(${bearingDeg(path[0], nextPt).toFixed(1)}deg)`;
+    }
+    updateSplitLines(legPts, toIdx, isDeliveryLeg);
+    return;
+  }
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) {
+    cum.push(cum[i - 1] + haversineMeters({lat: path[i - 1][0], lng: path[i - 1][1]}, {lat: path[i][0], lng: path[i][1]}));
+  }
+  const total = cum[cum.length - 1] || 1;
+  const duration = 700;
+  const t0 = performance.now();
+  function frame(now) {
+    const u = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - u, 3);
+    const dist = total * eased;
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < dist) i++;
+    const seg = cum[i] - cum[i - 1];
+    const frac = seg > 0 ? Math.max(0, Math.min(1, (dist - cum[i - 1]) / seg)) : 1;
+    const p0 = path[i - 1], p1 = path[i];
+    const cur = [p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac];
+    riderMarker.setLatLng(cur);
+    if (riderArrowEl && (p1[0] !== p0[0] || p1[1] !== p0[1])) {
+      riderArrowEl.style.transform = `rotate(${bearingDeg(p0, p1).toFixed(1)}deg)`;
+    }
+    const curGlobalIdx = fromIdx + Math.round((toIdx - fromIdx) * eased);
+    updateSplitLines(legPts, curGlobalIdx, isDeliveryLeg, cur);
+    if (u < 1) riderAnimFrame = requestAnimationFrame(frame);
+    else riderAnimFrame = null;
+  }
+  riderAnimFrame = requestAnimationFrame(frame);
+}
+function updateSplitLines(legPts, idx, isDeliveryLeg, exactPt = null) {
+  if (!pickupLineRemain || !deliveryLineDone || !deliveryLineRemain) return;
+  const clamped = Math.max(0, Math.min(legPts.length - 1, idx));
+  const donePart = legPts.slice(0, clamped + 1);
+  const remPart = legPts.slice(clamped);
+  if (exactPt) {
+    donePart.push(exactPt);
+    remPart.unshift(exactPt);
+  }
+  if (isDeliveryLeg) {
+    pickupLineRemain.setLatLngs([]);
+    deliveryLineDone.setLatLngs(donePart);
+    deliveryLineRemain.setLatLngs(remPart);
+  } else {
+    pickupLineRemain.setLatLngs(remPart);
+    deliveryLineDone.setLatLngs(donePart);
+    deliveryLineRemain.setLatLngs(activeLeg2 || []);
+  }
+}
+function ensureOrderRoutes(o, rest, dest, riderLoc) {
+  if (routeOrderId !== o.id) {
+    activeLeg1 = null;
+    activeLeg2 = null;
+    routeOrderId = o.id;
+  }
+  if (activeLeg2 || routeBusy) return;
+  routeBusy = true;
+  const nearDefaultRest = haversineMeters(rest, {lat: FALLBACK_LEG2[0][0], lng: FALLBACK_LEG2[0][1]}) < 1200;
+  const nearDefaultDest = haversineMeters(dest, {lat: DEFAULT_DEST.lat, lng: DEFAULT_DEST.lng}) < 1200;
+  const fallback2 = (nearDefaultRest && nearDefaultDest) ? FALLBACK_LEG2 : null;
+  const pickupOrigin = riderLoc || DEFAULT_RIDER_START;
+  const nearPickup = haversineMeters(pickupOrigin, DEFAULT_RIDER_START) < 1200;
+  const fallback1 = (nearPickup && nearDefaultRest) ? FALLBACK_LEG1 : null;
+  Promise.all([
+    fetchRoadRoute(pickupOrigin, rest, fallback1),
+    fetchRoadRoute(rest, dest, fallback2),
+  ]).then(([leg1, leg2]) => {
+    if (routeOrderId !== o.id) return;
+    activeLeg1 = leg1;
+    activeLeg2 = leg2;
+    const cur = active();
+    if (cur && cur.id === o.id) {
+      renderMap(cur);
+      if (fittedOrderId !== cur.id) {
+        fitMapBounds(cur);
+        fittedOrderId = cur.id;
+      }
+    }
+  }).finally(() => { routeBusy = false; });
 }
 function renderMap(o) {
   const {rest, dest, riderLoc} = getOrderCoords(o);
-  const {restPt, destPt, riderPt} = projectMapPoints(rest, dest, riderLoc);
-  const rGroup = $("map-restaurant");
-  const cGroup = $("map-customer");
-  const mRider = $("map-rider");
-  const routeBg = $("map-route-bg");
-  const route = $("map-route");
-  const routeActive = $("map-route-active");
-
-  rGroup.setAttribute("transform", `translate(${restPt.x.toFixed(1)} ${restPt.y.toFixed(1)})`);
-  cGroup.setAttribute("transform", `translate(${destPt.x.toFixed(1)} ${destPt.y.toFixed(1)})`);
-  [routeBg, route].forEach(line => {
-    line.setAttribute("x1", restPt.x.toFixed(1));
-    line.setAttribute("y1", restPt.y.toFixed(1));
-    line.setAttribute("x2", destPt.x.toFixed(1));
-    line.setAttribute("y2", destPt.y.toFixed(1));
-  });
-
-  if (riderPt && o.status !== "CANCELLED") {
-    const pos = o.status === "DELIVERED" ? destPt : riderPt;
-    mRider.setAttribute("transform", `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`);
-    mRider.setAttribute("opacity", "1");
-    if (o.status === "PICKED_UP" || o.status === "DELIVERED") {
-      routeActive.setAttribute("x1", restPt.x.toFixed(1));
-      routeActive.setAttribute("y1", restPt.y.toFixed(1));
-      routeActive.setAttribute("x2", pos.x.toFixed(1));
-      routeActive.setAttribute("y2", pos.y.toFixed(1));
-      routeActive.setAttribute("opacity", "1");
-    } else {
-      routeActive.setAttribute("opacity", "0");
-    }
-  } else {
-    mRider.setAttribute("opacity", "0");
-    routeActive.setAttribute("opacity", "0");
-  }
-
   const seconds = trackingData && trackingData.eta_seconds;
   const etaText = o.status === "DELIVERED" ? "Delivered"
     : o.status === "CANCELLED" ? "Cancelled"
@@ -362,16 +553,94 @@ function renderMap(o) {
   else if (o.status === "CANCELLED") statusText = "Order cancelled";
   $("map-status-text").textContent = statusText;
 
+  const isDelivery = o.status === "PICKED_UP" || o.status === "DELIVERED";
+  const activeRoute = isDelivery ? (activeLeg2 || FALLBACK_LEG2) : (activeLeg1 || FALLBACK_LEG1);
   if (o.status === "DELIVERED") {
     $("map-distance-text").textContent = "Arrived";
   } else if (riderLoc) {
-    const target = o.status === "PICKED_UP" ? dest : rest;
-    $("map-distance-text").textContent = formatDistance(haversineMeters(riderLoc, target)) + (o.status === "PICKED_UP" ? " to customer" : " to kitchen");
+    const idx = nearestIndexOnRoute(activeRoute, riderLoc);
+    const remPts = activeRoute.slice(idx);
+    const dist = remPts.length >= 2 ? routeLength(remPts) : haversineMeters(riderLoc, isDelivery ? dest : rest);
+    $("map-distance-text").textContent = formatDistance(dist) + (isDelivery ? " to customer" : " to kitchen");
   } else {
-    $("map-distance-text").textContent = formatDistance(haversineMeters(rest, dest)).replace(" away", "") + " route";
+    const fullDist = activeLeg2 ? routeLength(activeLeg2) : haversineMeters(rest, dest);
+    $("map-distance-text").textContent = formatDistance(fullDist).replace(" away", "") + " road route";
   }
   $("map-coords").textContent = riderLoc ? `${riderLoc.lat.toFixed(4)}, ${riderLoc.lng.toFixed(4)}` : "";
+
+  const map = ensureLeafletMap(rest);
+  if (!map) return;
+  ensureOrderRoutes(o, rest, dest, riderLoc);
+
+  if (!kitchenMarker) {
+    kitchenMarker = window.L.marker([rest.lat, rest.lng], {
+      icon: window.L.divIcon({className: "lm-marker-wrap", html: makePinEl("kitchen", "store", "Kitchen"), iconSize: [0, 0]}),
+      zIndexOffset: 200,
+    }).addTo(map);
+  } else {
+    kitchenMarker.setLatLng([rest.lat, rest.lng]);
+  }
+  if (!customerMarker) {
+    customerMarker = window.L.marker([dest.lat, dest.lng], {
+      icon: window.L.divIcon({className: "lm-marker-wrap", html: makePinEl("customer", "home", "Drop-off"), iconSize: [0, 0]}),
+      zIndexOffset: 200,
+    }).addTo(map);
+  } else {
+    customerMarker.setLatLng([dest.lat, dest.lng]);
+  }
+
+  const leg2 = activeLeg2 || [];
+  if (o.status === "CANCELLED") {
+    if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
+    pickupLineRemain.setLatLngs([]);
+    deliveryLineDone.setLatLngs([]);
+    deliveryLineRemain.setLatLngs(leg2);
+    if (riderMarker) riderMarker.setOpacity(0);
+  } else if (o.status === "DELIVERED") {
+    if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
+    pickupLineRemain.setLatLngs([]);
+    deliveryLineDone.setLatLngs(leg2);
+    deliveryLineRemain.setLatLngs([]);
+    if (riderMarker) {
+      riderMarker.setLatLng([dest.lat, dest.lng]);
+      riderMarker.setOpacity(1);
+    }
+  } else if (riderLoc) {
+    if (!riderMarker) {
+      riderMarker = window.L.marker([riderLoc.lat, riderLoc.lng], {
+        icon: window.L.divIcon({className: "lm-marker-wrap", html: makeRiderEl(), iconSize: [0, 0]}),
+        zIndexOffset: 500,
+      }).addTo(map);
+    }
+    riderMarker.setOpacity(1);
+    const legKey = isDelivery ? "delivery" : "pickup";
+    const legPts = isDelivery ? (activeLeg2 || [[rest.lat, rest.lng], [dest.lat, dest.lng]]) : (activeLeg1 || [[riderLoc.lat, riderLoc.lng], [rest.lat, rest.lng]]);
+    const moved = !lastRiderPos || lastRiderLeg !== legKey || haversineMeters(lastRiderPos, riderLoc) > 2;
+    if (moved) {
+      animateRiderAlongRoute(legPts, lastRiderLeg === legKey ? lastRiderPos : null, riderLoc, isDelivery);
+      lastRiderPos = riderLoc;
+      lastRiderLeg = legKey;
+    }
+  } else {
+    pickupLineRemain.setLatLngs(activeLeg1 || []);
+    deliveryLineDone.setLatLngs([]);
+    deliveryLineRemain.setLatLngs(leg2);
+    if (riderMarker) riderMarker.setOpacity(0);
+  }
+
+  if (fittedOrderId !== o.id && activeLeg2) {
+    fitMapBounds(o);
+    fittedOrderId = o.id;
+  }
+  if (activeTab === "tracker") {
+    setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 60);
+  }
 }
+$("map-recenter").addEventListener("click", () => {
+  const o = active();
+  if (o) fitMapBounds(o);
+});
+window.addEventListener("resize", () => { if (leafletMap) leafletMap.invalidateSize(); });
 
 /* Live SSE Feed */
 function pushFeed(text) {
@@ -586,6 +855,13 @@ function stopTracking() {
 }
 function selectOrder(id) {
   stopTracking();
+  if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
+  lastRiderPos = null;
+  lastRiderLeg = "";
+  fittedOrderId = "";
+  routeOrderId = "";
+  activeLeg1 = null;
+  activeLeg2 = null;
   state.active = id;
   eventFeed = [];
   renderFeed();
@@ -761,27 +1037,38 @@ async function runQuickDemo() {
       }
     }
 
-    // Keep rider(s) fresh and online near the kitchen before dispatch.
+    // Keep rider(s) fresh and online near 100 Feet Road Indiranagar before dispatch.
     await Promise.all(state.riders.slice(0, 3).map((r, i) => {
-      const start = {lat: restLoc.lat - 0.0022 + i * 0.0005, lng: restLoc.lng - 0.0020 + i * 0.0004};
+      const start = {lat: DEFAULT_RIDER_START.lat + i * 0.0004, lng: DEFAULT_RIDER_START.lng + i * 0.0002};
       return api("/api/riders/" + r.id + "/location", {method: "POST", token: r.token, body: start, signal}).catch(() => {});
     }));
     o.restaurant_location = restLoc;
     o.delivery_location = destLoc;
     state.orders.push(o);
     selectOrder(o.id);
-    await sleep(650, signal);
 
-    setDemoUI(true, "Step 3/6 · Verifying payment webhook", "Signing HMAC-SHA256 payment.succeeded event…", 38);
+    // Fetch real Bengaluru road geometry from OSRM (with pre-baked real street fallback).
+    const [pickupRoad, deliveryRoad] = await Promise.all([
+      fetchRoadRoute(DEFAULT_RIDER_START, restLoc, FALLBACK_LEG1),
+      fetchRoadRoute(restLoc, destLoc, FALLBACK_LEG2),
+    ]);
+    activeLeg1 = pickupRoad;
+    activeLeg2 = deliveryRoad;
+    routeOrderId = o.id;
+    fittedOrderId = "";
+    renderMap(o);
+    await sleep(550, signal);
+
+    setDemoUI(true, "Step 3/6 · Verifying payment webhook", "Signing HMAC-SHA256 payment.succeeded event…", 34);
     await pay(o, {signal, quiet: true});
-    await sleep(650, signal);
+    await sleep(550, signal);
 
-    setDemoUI(true, "Step 4/6 · Restaurant preparing order", "Transitioning PLACED → ACCEPTED → READY…", 52);
+    setDemoUI(true, "Step 4/6 · Restaurant preparing order", "Transitioning PLACED → ACCEPTED → READY…", 46);
     await transition(o, "ACCEPTED", {signal, quiet: true});
-    await sleep(700, signal);
+    await sleep(600, signal);
     await transition(o, "READY", {signal, quiet: true});
 
-    setDemoUI(true, "Step 5/6 · Dispatching nearest rider", "Waiting for async queue worker offer…", 64);
+    setDemoUI(true, "Step 5/6 · Dispatching nearest rider", "Waiting for async queue worker offer…", 56);
     let matchedRider = null, matchedOffer = null;
     for (let attempt = 0; attempt < 25; attempt++) {
       for (const r of state.riders) {
@@ -803,33 +1090,28 @@ async function runQuickDemo() {
     await refreshOffers();
     toast("Rider #" + short(matchedRider.id) + " accepted the offer!", "info");
 
-    // Approach kitchen (2 pings while READY)
-    const riderStart = {lat: restLoc.lat - 0.0022, lng: restLoc.lng - 0.0020};
-    for (const frac of [0.55, 1.0]) {
-      setDemoUI(true, "Step 6/6 · Live rider tracking (SSE)", "Rider heading to kitchen…", 70 + frac * 6);
-      const pos = {
-        lat: riderStart.lat + (restLoc.lat - riderStart.lat) * frac,
-        lng: riderStart.lng + (restLoc.lng - riderStart.lng) * frac,
-      };
-      await api("/api/riders/" + matchedRider.id + "/location", {method: "POST", token: matchedRider.token, body: pos, signal});
-      await sleep(1050, signal);
+    // Approach Kitchen strictly along real 100 Feet Road Indiranagar waypoints
+    const leg1Pings = sampleRoutePoints(pickupRoad, 4);
+    for (let i = 0; i < leg1Pings.length; i++) {
+      const [lat, lng] = leg1Pings[i];
+      setDemoUI(true, "Step 6/6 · Heading to kitchen", `Following Indiranagar roads (${i + 1}/${leg1Pings.length})…`, 60 + ((i + 1) / leg1Pings.length) * 12);
+      await api("/api/riders/" + matchedRider.id + "/location", {method: "POST", token: matchedRider.token, body: {lat, lng}, signal});
+      await sleep(950, signal);
     }
 
     await transition(o, "PICKED_UP", {signal, quiet: true});
-    // Ride to customer (4 smooth SSE pings)
-    for (let i = 1; i <= 4; i++) {
-      const frac = i / 4;
-      setDemoUI(true, "Step 6/6 · Out for delivery", "Streaming live location & ETA updates (" + i + "/4)…", 78 + frac * 18);
-      const pos = {
-        lat: restLoc.lat + (destLoc.lat - restLoc.lat) * frac,
-        lng: restLoc.lng + (destLoc.lng - restLoc.lng) * frac,
-      };
-      await api("/api/riders/" + matchedRider.id + "/location", {method: "POST", token: matchedRider.token, body: pos, signal});
-      await sleep(1100, signal);
+
+    // Ride from Indiranagar Kitchen to Ulsoor/Trinity Drop-off strictly along real Bengaluru roads
+    const leg2Pings = sampleRoutePoints(deliveryRoad, 9);
+    for (let i = 1; i < leg2Pings.length; i++) {
+      const [lat, lng] = leg2Pings[i];
+      setDemoUI(true, "Step 6/6 · Out for delivery", `Streaming road-snapped SSE pings (${i}/${leg2Pings.length - 1})…`, 73 + (i / (leg2Pings.length - 1)) * 24);
+      await api("/api/riders/" + matchedRider.id + "/location", {method: "POST", token: matchedRider.token, body: {lat, lng}, signal});
+      await sleep(950, signal);
     }
 
     await transition(o, "DELIVERED", {signal, quiet: true});
-    setDemoUI(true, "Demo complete!", "Order delivered end-to-end.", 100);
+    setDemoUI(true, "Demo complete!", "Order delivered along real Bengaluru roads.", 100);
     toast("Happy-path demo completed — order delivered!", "success");
     await sleep(900, signal);
   } catch (err) {

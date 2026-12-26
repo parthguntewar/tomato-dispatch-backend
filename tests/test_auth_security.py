@@ -222,6 +222,22 @@ class AuthSecurityTests(unittest.TestCase):
             self.assertNotIn("unsafe-inline", csp)
             self.assertNotIn("unsafe-eval", csp)
 
+        # / and /ui allow Leaflet, OSM tiles, and OSRM with no unsafe-inline/unsafe-eval.
+        for ui_path in ("/", "/ui"):
+            _, ui_headers, _ = self.req(ui_path, headers={"X-Forwarded-Proto": "https"})
+            ui_csp = ui_headers.get("Content-Security-Policy", "")
+            self.assertIn("https://unpkg.com", ui_csp)
+            self.assertIn("https://tile.openstreetmap.org", ui_csp)
+            self.assertIn("https://router.project-osrm.org", ui_csp)
+            self.assertIn("frame-ancestors 'none'", ui_csp)
+            self.assertNotIn("unsafe-inline", ui_csp)
+            self.assertNotIn("unsafe-eval", ui_csp)
+
+        # API routes stay strictly locked to 'self' without external map hosts.
+        _, api_headers, _ = self.req("/api/auth/me", headers={"X-Forwarded-Proto": "https"})
+        self.assertNotIn("unpkg.com", api_headers.get("Content-Security-Policy", ""))
+        self.assertNotIn("openstreetmap.org", api_headers.get("Content-Security-Policy", ""))
+
         # /docs keeps its Swagger UI allowance while preserving frame-ancestors 'none'.
         _, doc_headers, _ = self.req("/docs")
         self.assertIn("https://unpkg.com", doc_headers.get("Content-Security-Policy", ""))

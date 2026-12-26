@@ -20,6 +20,13 @@ CSP_STRICT = (
     "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
     "base-uri 'self'; form-action 'self'; object-src 'none'"
 )
+CSP_UI = (
+    "default-src 'self'; script-src 'self' https://unpkg.com; "
+    "style-src 'self' https://unpkg.com; "
+    "img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; "
+    "connect-src 'self' https://router.project-osrm.org; "
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+)
 CSP_DOCS = (
     "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-inline'; "
     "style-src 'self' https://unpkg.com 'unsafe-inline'; "
@@ -78,7 +85,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", CSP_DOCS if req_path == "/docs" else CSP_STRICT)
+        csp = CSP_DOCS if req_path == "/docs" else CSP_UI if req_path in ("/", "/ui") else CSP_STRICT
+        self.send_header("Content-Security-Policy", csp)
         proto = self.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower() if self.headers else ""
         if proto == "https":
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
