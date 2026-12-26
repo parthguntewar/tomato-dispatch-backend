@@ -287,14 +287,20 @@ class Service:
             event(c,r["id"],"payment",{"paid":True})
             return {"ok":True,"duplicate":False}
 
-    def get_order_tracking(self, p, oid):
+    def support_facts(self, p, oid):
         with self.db.read() as c:
+            c.execute("BEGIN")
             r = order(c,oid)
             authorize_order(p,r)
-            return dict(r), self.tracking(c,oid)
+            tracking = self.tracking(c,oid)
+            stage = c.execute("SELECT created FROM events WHERE order_id=? AND kind='status' ORDER BY seq DESC LIMIT 1",(oid,)).fetchone()
+            return {"status":r["status"],"eta_seconds":tracking["eta_seconds"]} | self.classify_delay(
+                r, stage["created"] if stage else r["created"])
 
-    def classify_delay(self, r):
-        age = max(0,int(time.time()-r["updated"]))
+    def classify_delay(self, r, stage_started):
+        now = time.time()
+        age = max(0,int(now-r["created"]))
+        stage_age = max(0,int(now-stage_started))
         if r["status"] == "PLACED":
             reason = "awaiting_payment" if not r["paid"] else "awaiting_restaurant"
         elif r["status"] == "ACCEPTED":
@@ -308,29 +314,16 @@ class Service:
         else:
             reason = "in_transit"
         late = r["status"] not in ("DELIVERED","CANCELLED") and age > 600
-        return {"delay_reason":reason,"late":late,"stage_age_seconds":age}
+        return {"delay_reason":reason,"late":late,"order_age_seconds":age,"stage_age_seconds":stage_age}
 
     def support(self, p, body):
         if p["role"] not in ("customer","admin"):
             fail(403,"forbidden","Customer or admin role required")
         oid, question = body.get("order_id"), body.get("question",body.get("message"))
-        if not isinstance(oid,str) or not isinstance(question,str) or not 1 <= len(question) <= 1000:
+        if not isinstance(oid,str) or not oid or not isinstance(question,str) or not 1 <= len(question) <= 1000:
             fail(400,"invalid_input","order_id and question are required")
-        from .support_ai import select_tools
-        calls, provider = select_tools(question)
-        # All tool arguments are fixed to the authorized order. Always load both
-        # facts for the ops classification, even when the model requests one.
-        calls = list(dict.fromkeys(calls + ["get_order_tracking","classify_delay"]))
-        r, tracking = self.get_order_tracking(p,oid)
-        facts = {"status":r["status"],"eta_seconds":tracking["eta_seconds"]} | self.classify_delay(r)
-        reason, late = facts["delay_reason"], facts["late"]
-        if re.search(r"late|delay|why",question,re.I):
-            answer = "Current stage: " + reason.replace("_"," ") + ". " + ("This stage has exceeded 10 minutes." if late else "No stage delay is currently flagged.")
-        else:
-            answer = "Your order is " + facts["status"].lower().replace("_"," ") + "."
-        if facts["eta_seconds"] is not None:
-            answer += " Estimated arrival in " + str(math.ceil(facts["eta_seconds"]/60)) + " minutes."
-        return {"answer":answer,"facts":facts,"tool_calls":calls,"provider":provider}
+        from .support_ai import ask
+        return ask(question,lambda: self.support_facts(p,oid))
 
     def register(self, p, body):
         if p["role"] != "admin":

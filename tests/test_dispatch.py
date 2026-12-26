@@ -1,13 +1,16 @@
 import concurrent.futures
 import hashlib
 import hmac
+import io
 import json
+import os
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from tomato.server import make_server
 from tomato.service import Error
@@ -145,6 +148,61 @@ class DispatchTests(unittest.TestCase):
             self.assertTrue(stream.readline().startswith(b"id:"))
             self.assertEqual(stream.readline().strip(),b"event: location")
             self.assertIn(b"51.502",stream.readline())
+
+    def test_support_tool_loop_and_ownership(self):
+        a = self.actors()
+        oid = self.ready(a,"ai")
+        other = self.actors()["customers"][0]
+        body = {"order_id":oid,"question":"Why is my order late?"}
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test"}), patch("urllib.request.urlopen") as network:
+            from tomato.security import verify
+            principal = verify(self.server.jwt_secret,other["token"])
+            with self.assertRaises(Error) as err:
+                self.s.support(principal,body)
+            self.assertEqual(err.exception.status,403)
+            network.assert_not_called()
+        from tomato.security import verify
+        principal = verify(self.server.jwt_secret,a["customers"][0]["token"])
+        with self.s.db.write() as c:
+            c.execute("UPDATE orders SET created=?,updated=? WHERE id=?",(time.time()-900,time.time(),oid))
+        from tomato.support_ai import answers
+        facts = self.s.support_facts(principal,oid)
+        self.assertTrue(facts["late"])
+        self.assertGreaterEqual(facts["order_age_seconds"],900)
+        requests = []
+        def model(req,**kwargs):
+            payload = json.loads(req.data)
+            requests.append(payload)
+            if len(requests)==1:
+                msg = {"role":"assistant","content":None,"tool_calls":[
+                    {"id":"call1","type":"function","function":{"name":"classify_delay","arguments":"{}"}}]}
+            else:
+                result = json.loads(payload["messages"][-1]["content"])
+                self.assertTrue(result["late"])
+                msg = {"role":"assistant","content":json.dumps({"answer":result["allowed_answers"]["delay"]})}
+            return io.BytesIO(json.dumps({"choices":[{"message":msg}]}).encode())
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test"}), patch("urllib.request.urlopen",side_effect=model):
+            response = self.s.support(principal,body)
+        self.assertEqual(response["provider"],"model")
+        self.assertEqual(response["tool_calls"],["classify_delay"])
+        self.assertEqual(response["answer"],answers(facts)["delay"])
+        self.assertEqual(len(requests),2)
+
+    def test_support_rejects_unfounded_model_answer(self):
+        a = self.actors()
+        oid = self.ready(a,"ground")
+        from tomato.security import verify
+        principal = verify(self.server.jwt_secret,a["customers"][0]["token"])
+        messages = [
+            {"role":"assistant","content":None,"tool_calls":[
+                {"id":"c","type":"function","function":{"name":"get_order_status","arguments":"{}"}}]},
+            {"role":"assistant","content":'{"answer":"Your order is delivered."}'}]
+        def model(*args,**kwargs):
+            return io.BytesIO(json.dumps({"choices":[{"message":messages.pop(0)}]}).encode())
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test"}), patch("urllib.request.urlopen",side_effect=model):
+            response = self.s.support(principal,{"order_id":oid,"question":"Where is my order?"})
+        self.assertEqual(response["provider"],"local")
+        self.assertIn("ready",response["answer"])
 
 if __name__=="__main__":
     unittest.main()
