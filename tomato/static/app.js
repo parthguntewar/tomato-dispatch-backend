@@ -163,7 +163,8 @@ function renderTracker() {
   const track = trackingData || {};
   $("track-id").textContent = o.id;
   const seconds = track.eta_seconds;
-  $("eta").textContent = typeof seconds === "number" ? "ETA " + Math.max(1, Math.ceil(seconds / 60)) + " min" : "ETA pending";
+  $("eta").textContent = o.status === "DELIVERED" ? "Delivered" : o.status === "CANCELLED" ? "Cancelled"
+    : typeof seconds === "number" ? "ETA " + Math.max(1, Math.ceil(seconds / 60)) + " min" : "ETA pending";
   $("timeline").replaceChildren();
   const index = steps.indexOf(o.status);
   steps.forEach((step, i) => {
@@ -274,6 +275,9 @@ function applyEvent(kind, data) {
   }
   if (data.order_id && data.order_id !== o.id) return;
   if (["snapshot", "status", "assignment", "location"].includes(kind)) {
+    if (data.status && data.status !== trackingData?.status && !("eta_seconds" in data)) {
+      trackingData = {...(trackingData || {}), eta_seconds: null};
+    }
     trackingData = {...(trackingData || {}), ...data};
     if (data.status) o.status = data.status;
     if (data.rider_id) {
