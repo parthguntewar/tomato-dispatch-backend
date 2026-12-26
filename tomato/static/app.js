@@ -139,16 +139,30 @@ async function api(path, {method = "GET", body, token, headers = {}, signal} = {
   return data;
 }
 
-/* Deterministic coordinate helper matching backend /api/eval/actors spread */
+/* Defensive coordinate helpers & deterministic spread matching /api/eval/actors */
+function toCoord(p) {
+  if (!p || typeof p !== "object") return null;
+  const lat = Number(p.lat);
+  const lng = Number(p.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return {lat, lng};
+}
+function isValidPair(pt) {
+  return Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]));
+}
 function actorSpawnCoords(near, index) {
-  const lat = Math.max(-90, Math.min(90, near.lat + (index % 11 - 5) * 0.0001));
-  const lng = ((near.lng + (Math.floor(index / 11) % 11 - 5) * 0.0001 + 180) % 360) - 180;
+  const base = toCoord(near) || DEFAULT_NEAR;
+  const i = Number.isFinite(index) ? index : 0;
+  const lat = Math.max(-90, Math.min(90, base.lat + (i % 11 - 5) * 0.0001));
+  const lng = ((base.lng + (Math.floor(i / 11) % 11 - 5) * 0.0001 + 180) % 360) - 180;
   return {lat, lng};
 }
 function haversineMeters(a, b) {
+  const ca = toCoord(a), cb = toCoord(b);
+  if (!ca || !cb) return NaN;
   const rad = x => x * Math.PI / 180;
-  const p = rad(a.lat), q = rad(b.lat);
-  const h = Math.sin((q - p) / 2) ** 2 + Math.cos(p) * Math.cos(q) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  const p = rad(ca.lat), q = rad(cb.lat);
+  const h = Math.sin((q - p) / 2) ** 2 + Math.cos(p) * Math.cos(q) * Math.sin(rad(cb.lng - ca.lng) / 2) ** 2;
   return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 function formatDistance(meters) {
@@ -232,22 +246,27 @@ function renderActors() {
   $("reset").hidden = !ready;
 }
 async function spawnActors(near = DEFAULT_NEAR) {
+  const baseNear = toCoord(near) || DEFAULT_NEAR;
   const data = await api("/api/eval/actors", {
     method: "POST",
-    body: {riders: 3, restaurants: 1, customers: 1, near, rider_capacity: 2},
+    body: {riders: 3, restaurants: 1, customers: 1, near: baseNear, rider_capacity: 2},
   });
   ["riders", "restaurants", "customers"].forEach(role => {
-    data[role].forEach((item, i) => {
-      state[role].push({...item, coords: actorSpawnCoords(near, i)});
+    (Array.isArray(data[role]) ? data[role] : []).forEach((item, i) => {
+      state[role].push({...item, coords: actorSpawnCoords(baseNear, i)});
     });
   });
-  selectedRider = data.riders[0].id;
+  const firstRider = data.riders && data.riders[0];
+  const firstRest = data.restaurants && data.restaurants[0];
+  const firstCust = data.customers && data.customers[0];
+  const firstRiderCoords = actorSpawnCoords(baseNear, 0);
+  if (firstRider) selectedRider = firstRider.id;
   save();
   renderActors();
-  $("customer").value = data.customers[0].id;
-  $("restaurant").value = data.restaurants[0].id;
-  $("rider-lat").value = String(data.riders[0].coords.lat.toFixed(4));
-  $("rider-lng").value = String(data.riders[0].coords.lng.toFixed(4));
+  if (firstCust) $("customer").value = firstCust.id;
+  if (firstRest) $("restaurant").value = firstRest.id;
+  $("rider-lat").value = firstRiderCoords.lat.toFixed(4);
+  $("rider-lng").value = firstRiderCoords.lng.toFixed(4);
   await refreshOffers();
   return data;
 }
@@ -303,42 +322,50 @@ function renderKPIs() {
 
 /* Live Leaflet Street Map & Road-Following Routes */
 function getOrderCoords(o) {
-  const rest = o.restaurant_location || actor("restaurants", o.restaurant_id)?.coords || actorSpawnCoords(DEFAULT_NEAR, 0);
-  const dest = o.delivery_location || DEFAULT_DEST;
-  const riderLoc = trackingData && trackingData.location
-    ? {lat: Number(trackingData.location.lat), lng: Number(trackingData.location.lng)}
-    : null;
+  const rest = toCoord(o && o.restaurant_location)
+    || toCoord(o && actor("restaurants", o.restaurant_id)?.coords)
+    || actorSpawnCoords(DEFAULT_NEAR, 0);
+  const dest = toCoord(o && o.delivery_location) || DEFAULT_DEST;
+  const riderLoc = toCoord(trackingData && trackingData.location);
   return {rest, dest, riderLoc};
 }
 function routeKey(a, b) {
-  return `${a.lat.toFixed(4)},${a.lng.toFixed(4)}->${b.lat.toFixed(4)},${b.lng.toFixed(4)}`;
+  const ca = toCoord(a), cb = toCoord(b);
+  if (!ca || !cb) return "";
+  return `${ca.lat.toFixed(4)},${ca.lng.toFixed(4)}->${cb.lat.toFixed(4)},${cb.lng.toFixed(4)}`;
 }
 async function fetchRoadRoute(from, to, fallback) {
-  const key = routeKey(from, to);
-  if (routeCache.has(key)) return routeCache.get(key);
+  const cFrom = toCoord(from), cTo = toCoord(to);
+  const cleanFallback = Array.isArray(fallback) ? fallback.filter(isValidPair) : [];
+  if (!cFrom || !cTo) return cleanFallback;
+  const key = routeKey(cFrom, cTo);
+  if (key && routeCache.has(key)) return routeCache.get(key);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 4000);
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${cFrom.lng},${cFrom.lat};${cTo.lng},${cTo.lat}?overview=full&geometries=geojson`;
     const res = await fetch(url, {signal: ctl.signal});
     if (!res.ok) throw new Error("OSRM HTTP " + res.status);
     const data = await res.json();
     const coords = data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates;
     if (Array.isArray(coords) && coords.length >= 2) {
-      const latlngs = coords.map(([lng, lat]) => [lat, lng]);
-      routeCache.set(key, latlngs);
-      return latlngs;
+      const latlngs = coords.filter(isValidPair).map(([lng, lat]) => [Number(lat), Number(lng)]);
+      if (latlngs.length >= 2) {
+        if (key) routeCache.set(key, latlngs);
+        return latlngs;
+      }
     }
   } catch (_) {
     // Fall back to pre-baked real Bengaluru street geometry when OSRM is unreachable/rate-limited.
   } finally {
     clearTimeout(timer);
   }
-  const fb = fallback || [[from.lat, from.lng], [to.lat, to.lng]];
-  routeCache.set(key, fb);
+  const fb = cleanFallback.length >= 2 ? cleanFallback : [[cFrom.lat, cFrom.lng], [cTo.lat, cTo.lng]];
+  if (key) routeCache.set(key, fb);
   return fb;
 }
 function bearingDeg(a, b) {
+  if (!isValidPair(a) || !isValidPair(b)) return 0;
   const rad = x => x * Math.PI / 180;
   const dLng = rad(b[1] - a[1]);
   const p = rad(a[0]), q = rad(b[0]);
@@ -347,20 +374,25 @@ function bearingDeg(a, b) {
   return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
 }
 function routeLength(pts) {
+  if (!Array.isArray(pts) || pts.length < 2) return 0;
   let total = 0;
   for (let i = 1; i < pts.length; i++) {
-    total += haversineMeters({lat: pts[i - 1][0], lng: pts[i - 1][1]}, {lat: pts[i][0], lng: pts[i][1]});
+    if (!isValidPair(pts[i - 1]) || !isValidPair(pts[i])) continue;
+    const d = haversineMeters({lat: pts[i - 1][0], lng: pts[i - 1][1]}, {lat: pts[i][0], lng: pts[i][1]});
+    if (Number.isFinite(d)) total += d;
   }
   return total;
 }
 function sampleRoutePoints(pts, count) {
-  if (!Array.isArray(pts) || pts.length < 2 || count <= 1) return pts || [];
+  const clean = Array.isArray(pts) ? pts.filter(isValidPair) : [];
+  if (clean.length < 2 || count <= 1) return clean;
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) {
-    cum.push(cum[i - 1] + haversineMeters({lat: pts[i - 1][0], lng: pts[i - 1][1]}, {lat: pts[i][0], lng: pts[i][1]}));
+  for (let i = 1; i < clean.length; i++) {
+    const d = haversineMeters({lat: clean[i - 1][0], lng: clean[i - 1][1]}, {lat: clean[i][0], lng: clean[i][1]});
+    cum.push(cum[i - 1] + (Number.isFinite(d) ? d : 0));
   }
   const total = cum[cum.length - 1];
-  if (total === 0) return [pts[0], pts[pts.length - 1]];
+  if (total === 0) return [clean[0], clean[clean.length - 1]];
   const out = [];
   for (let k = 0; k < count; k++) {
     const target = (total * k) / (count - 1);
@@ -368,17 +400,19 @@ function sampleRoutePoints(pts, count) {
     while (idx < cum.length - 1 && cum[idx] < target) idx++;
     const segLen = cum[idx] - cum[idx - 1];
     const t = segLen > 0 ? Math.max(0, Math.min(1, (target - cum[idx - 1]) / segLen)) : 0;
-    const p0 = pts[idx - 1], p1 = pts[idx];
-    out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
+    const p0 = clean[idx - 1], p1 = clean[idx];
+    if (p0 && p1) out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
   }
   return out;
 }
 function nearestIndexOnRoute(pts, loc) {
-  if (!pts || !pts.length || !loc) return 0;
+  const target = toCoord(loc);
+  if (!Array.isArray(pts) || !pts.length || !target) return 0;
   let best = 0, bestDist = Infinity;
   for (let i = 0; i < pts.length; i++) {
-    const d = haversineMeters({lat: pts[i][0], lng: pts[i][1]}, loc);
-    if (d < bestDist) { bestDist = d; best = i; }
+    if (!isValidPair(pts[i])) continue;
+    const d = haversineMeters({lat: pts[i][0], lng: pts[i][1]}, target);
+    if (Number.isFinite(d) && d < bestDist) { bestDist = d; best = i; }
   }
   return best;
 }
@@ -406,9 +440,10 @@ function makeRiderEl() {
 }
 function ensureLeafletMap(center) {
   if (!window.L) return null;
+  const c = toCoord(center) || DEFAULT_NEAR;
   if (!leafletMap) {
     leafletMap = window.L.map("live-map", {
-      center: [center.lat, center.lng],
+      center: [c.lat, c.lng],
       zoom: 14,
       zoomControl: true,
       scrollWheelZoom: true,
@@ -429,41 +464,48 @@ function fitMapBounds(o) {
   const {rest, dest, riderLoc} = getOrderCoords(o);
   const pts = [[rest.lat, rest.lng], [dest.lat, dest.lng]];
   if (riderLoc) pts.push([riderLoc.lat, riderLoc.lng]);
-  if (Array.isArray(activeLeg1)) pts.push(...activeLeg1);
-  if (Array.isArray(activeLeg2)) pts.push(...activeLeg2);
+  if (Array.isArray(activeLeg1)) pts.push(...activeLeg1.filter(isValidPair));
+  if (Array.isArray(activeLeg2)) pts.push(...activeLeg2.filter(isValidPair));
+  if (pts.length < 2) return;
   const bounds = window.L.latLngBounds(pts);
   if (bounds.isValid()) leafletMap.fitBounds(bounds, {padding: [56, 56], maxZoom: 16});
 }
 function animateRiderAlongRoute(legPts, startLoc, targetLoc, isDeliveryLeg) {
-  if (!riderMarker || !legPts || legPts.length < 2) return;
-  if (riderAnimFrame) cancelAnimationFrame(riderAnimFrame);
-  const toIdx = nearestIndexOnRoute(legPts, targetLoc);
-  const fromIdx = startLoc ? nearestIndexOnRoute(legPts, startLoc) : toIdx;
+  const cleanLeg = Array.isArray(legPts) ? legPts.filter(isValidPair) : [];
+  const target = toCoord(targetLoc);
+  if (!riderMarker || cleanLeg.length < 2 || !target) return;
+  if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
+  const toIdx = nearestIndexOnRoute(cleanLeg, target);
+  const start = toCoord(startLoc);
+  const fromIdx = start ? nearestIndexOnRoute(cleanLeg, start) : toIdx;
   let path = [];
   if (fromIdx === toIdx) {
-    path = [[targetLoc.lat, targetLoc.lng]];
+    path = [[target.lat, target.lng]];
   } else if (toIdx > fromIdx) {
-    path = legPts.slice(fromIdx, toIdx + 1);
+    path = cleanLeg.slice(fromIdx, toIdx + 1);
   } else {
-    path = legPts.slice(toIdx, fromIdx + 1).reverse();
+    path = cleanLeg.slice(toIdx, fromIdx + 1).reverse();
   }
-  if (path.length === 1) {
-    riderMarker.setLatLng(path[0]);
-    const nextPt = legPts[Math.min(legPts.length - 1, toIdx + 1)];
-    if (riderArrowEl && nextPt && (nextPt[0] !== path[0][0] || nextPt[1] !== path[0][1])) {
-      riderArrowEl.style.transform = `rotate(${bearingDeg(path[0], nextPt).toFixed(1)}deg)`;
+  if (path.length < 2) {
+    const pt = path[0] || [target.lat, target.lng];
+    if (isValidPair(pt)) riderMarker.setLatLng(pt);
+    const nextPt = cleanLeg[Math.min(cleanLeg.length - 1, toIdx + 1)];
+    if (riderArrowEl && isValidPair(pt) && isValidPair(nextPt) && (nextPt[0] !== pt[0] || nextPt[1] !== pt[1])) {
+      riderArrowEl.style.transform = `rotate(${bearingDeg(pt, nextPt).toFixed(1)}deg)`;
     }
-    updateSplitLines(legPts, toIdx, isDeliveryLeg);
+    updateSplitLines(cleanLeg, toIdx, isDeliveryLeg);
     return;
   }
   const cum = [0];
   for (let i = 1; i < path.length; i++) {
-    cum.push(cum[i - 1] + haversineMeters({lat: path[i - 1][0], lng: path[i - 1][1]}, {lat: path[i][0], lng: path[i][1]}));
+    const d = haversineMeters({lat: path[i - 1][0], lng: path[i - 1][1]}, {lat: path[i][0], lng: path[i][1]});
+    cum.push(cum[i - 1] + (Number.isFinite(d) ? d : 0));
   }
   const total = cum[cum.length - 1] || 1;
   const duration = 700;
   const t0 = performance.now();
   function frame(now) {
+    if (!riderMarker) { riderAnimFrame = null; return; }
     const u = Math.min(1, (now - t0) / duration);
     const eased = 1 - Math.pow(1 - u, 3);
     const dist = total * eased;
@@ -472,13 +514,14 @@ function animateRiderAlongRoute(legPts, startLoc, targetLoc, isDeliveryLeg) {
     const seg = cum[i] - cum[i - 1];
     const frac = seg > 0 ? Math.max(0, Math.min(1, (dist - cum[i - 1]) / seg)) : 1;
     const p0 = path[i - 1], p1 = path[i];
+    if (!isValidPair(p0) || !isValidPair(p1)) { riderAnimFrame = null; return; }
     const cur = [p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac];
     riderMarker.setLatLng(cur);
     if (riderArrowEl && (p1[0] !== p0[0] || p1[1] !== p0[1])) {
       riderArrowEl.style.transform = `rotate(${bearingDeg(p0, p1).toFixed(1)}deg)`;
     }
     const curGlobalIdx = fromIdx + Math.round((toIdx - fromIdx) * eased);
-    updateSplitLines(legPts, curGlobalIdx, isDeliveryLeg, cur);
+    updateSplitLines(cleanLeg, curGlobalIdx, isDeliveryLeg, cur);
     if (u < 1) riderAnimFrame = requestAnimationFrame(frame);
     else riderAnimFrame = null;
   }
@@ -486,10 +529,12 @@ function animateRiderAlongRoute(legPts, startLoc, targetLoc, isDeliveryLeg) {
 }
 function updateSplitLines(legPts, idx, isDeliveryLeg, exactPt = null) {
   if (!pickupLineRemain || !deliveryLineDone || !deliveryLineRemain) return;
-  const clamped = Math.max(0, Math.min(legPts.length - 1, idx));
-  const donePart = legPts.slice(0, clamped + 1);
-  const remPart = legPts.slice(clamped);
-  if (exactPt) {
+  const cleanLeg = Array.isArray(legPts) ? legPts.filter(isValidPair) : [];
+  if (!cleanLeg.length) return;
+  const clamped = Math.max(0, Math.min(cleanLeg.length - 1, idx));
+  const donePart = cleanLeg.slice(0, clamped + 1);
+  const remPart = cleanLeg.slice(clamped);
+  if (isValidPair(exactPt)) {
     donePart.push(exactPt);
     remPart.unshift(exactPt);
   }
@@ -500,7 +545,7 @@ function updateSplitLines(legPts, idx, isDeliveryLeg, exactPt = null) {
   } else {
     pickupLineRemain.setLatLngs(remPart);
     deliveryLineDone.setLatLngs(donePart);
-    deliveryLineRemain.setLatLngs(activeLeg2 || []);
+    deliveryLineRemain.setLatLngs(Array.isArray(activeLeg2) ? activeLeg2.filter(isValidPair) : []);
   }
 }
 function ensureOrderRoutes(o, rest, dest, riderLoc) {
@@ -746,7 +791,8 @@ function renderTracker() {
 
   const rid = o.rider_id || track.rider_id;
   let riderText = rid ? "Rider #" + short(rid) : "Rider not assigned yet";
-  if (track.location) riderText += " · " + Number(track.location.lat).toFixed(4) + ", " + Number(track.location.lng).toFixed(4);
+  const tLoc = toCoord(track.location);
+  if (tLoc) riderText += " · " + tLoc.lat.toFixed(4) + ", " + tLoc.lng.toFixed(4);
   $("assigned").textContent = riderText;
 
   const actions = $("order-actions");
@@ -881,7 +927,7 @@ $("empty-order-btn").addEventListener("click", () => switchTab("order"));
 
 function applyEvent(kind, data) {
   const o = active();
-  if (!o) return;
+  if (!o || !data || typeof data !== "object") return;
   if (kind === "payment") {
     o.paid = true;
     save();
@@ -1092,7 +1138,7 @@ async function runQuickDemo() {
     toast("Rider #" + short(matchedRider.id) + " accepted the offer!", "info");
 
     // Approach Kitchen strictly along real 100 Feet Road Indiranagar waypoints
-    const leg1Pings = sampleRoutePoints(pickupRoad, 4);
+    const leg1Pings = sampleRoutePoints(pickupRoad, 4).filter(isValidPair);
     for (let i = 0; i < leg1Pings.length; i++) {
       const [lat, lng] = leg1Pings[i];
       setDemoUI(true, "Step 6/6 · Heading to kitchen", `Following Indiranagar roads (${i + 1}/${leg1Pings.length})…`, 60 + ((i + 1) / leg1Pings.length) * 12);
@@ -1103,7 +1149,7 @@ async function runQuickDemo() {
     await transition(o, "PICKED_UP", {signal, quiet: true});
 
     // Ride from Indiranagar Kitchen to Ulsoor/Trinity Drop-off strictly along real Bengaluru roads
-    const leg2Pings = sampleRoutePoints(deliveryRoad, 9);
+    const leg2Pings = sampleRoutePoints(deliveryRoad, 9).filter(isValidPair);
     for (let i = 1; i < leg2Pings.length; i++) {
       const [lat, lng] = leg2Pings[i];
       setDemoUI(true, "Step 6/6 · Out for delivery", `Streaming road-snapped SSE pings (${i}/${leg2Pings.length - 1})…`, 73 + (i / (leg2Pings.length - 1)) * 24);
