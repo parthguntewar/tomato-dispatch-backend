@@ -1,0 +1,13 @@
+services:
+  tomato:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ENABLE_EVAL_ACTORS: "true"
+      PAYMENT_WEBHOOK_SECRET: whsec_aiopen_r2_test
+      JWT_SECRET: local-dev-jwt-change-me
+    volumes:
+      - tomato-data:/data
+volumes:
+  tomato-data:

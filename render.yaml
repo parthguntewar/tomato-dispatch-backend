@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: tomato-dispatch
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: tomato-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: ENABLE_EVAL_ACTORS
+        value: "true"
