@@ -4,13 +4,13 @@ const $ = id => document.getElementById(id);
 const storageKey = "tomato-dispatch-studio-v2";
 const authStorageKey = "tomato-auth-v1";
 const steps = ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED"];
-const DEFAULT_NEAR = {lat: 12.9784, lng: 77.6408};
-const DEFAULT_RIDER_START = {lat: 12.9698, lng: 77.6412};
-const DEFAULT_DEST = {lat: 12.9726, lng: 77.6197};
+const DEFAULT_NEAR = {lat: 12.9716, lng: 77.5946};
+const DEFAULT_RIDER_START = {lat: 12.9665, lng: 77.5985};
+const DEFAULT_DEST = {lat: 12.9758, lng: 77.6132};
 
-/* Real Bengaluru road-snapped OSRM fallback geometry (Indiranagar -> Kitchen -> Ulsoor/Trinity) */
-const FALLBACK_LEG1 = [[12.969804,77.641265],[12.970068,77.641249],[12.970132,77.641244],[12.9702,77.641239],[12.970244,77.641238],[12.970318,77.641234],[12.972656,77.641102],[12.973414,77.641056],[12.973759,77.641039],[12.973848,77.641036],[12.976073,77.640941],[12.977329,77.640873],[12.977458,77.640867],[12.977696,77.640856],[12.978023,77.640834],[12.978022,77.640778],[12.978007,77.640296]];
-const FALLBACK_LEG2 = [[12.978007,77.640296],[12.977962,77.638871],[12.978221,77.63886],[12.978238,77.638859],[12.978271,77.638858],[12.97827,77.638811],[12.978255,77.638318],[12.978247,77.638034],[12.978246,77.637939],[12.978235,77.637549],[12.978214,77.636852],[12.978213,77.636792],[12.978213,77.63674],[12.978218,77.636655],[12.978208,77.636263],[12.978203,77.636077],[12.978195,77.635646],[12.978164,77.634818],[12.978131,77.633687],[12.97812,77.633395],[12.978104,77.633067],[12.978101,77.632924],[12.978101,77.632905],[12.9781,77.632886],[12.978108,77.632649],[12.978123,77.632366],[12.978138,77.632126],[12.978142,77.632072],[12.978165,77.631852],[12.978194,77.631594],[12.978274,77.630724],[12.978301,77.630445],[12.978318,77.63028],[12.978341,77.630057],[12.978366,77.62975],[12.978451,77.628968],[12.978433,77.628894],[12.978377,77.628784],[12.978288,77.628682],[12.978255,77.628651],[12.978202,77.628582],[12.978047,77.628452],[12.978026,77.628434],[12.977909,77.628292],[12.977833,77.628159],[12.977794,77.628091],[12.977703,77.627894],[12.977588,77.627642],[12.977475,77.627459],[12.977464,77.627448],[12.977393,77.627378],[12.977291,77.627276],[12.977189,77.627201],[12.977053,77.627118],[12.976549,77.626805],[12.976436,77.626719],[12.975944,77.626345],[12.975748,77.6262],[12.975682,77.62615],[12.975575,77.626066],[12.975447,77.625952],[12.975328,77.62583],[12.97522,77.625708],[12.975149,77.625615],[12.975079,77.625512],[12.974993,77.625372],[12.974948,77.625299],[12.974931,77.625274],[12.97473,77.624959],[12.974478,77.624574],[12.974354,77.624364],[12.974158,77.624048],[12.973962,77.623732],[12.973794,77.623452],[12.973627,77.623185],[12.973486,77.622949],[12.973343,77.622704],[12.97323,77.622482],[12.973188,77.622381],[12.973126,77.622184],[12.973041,77.621968],[12.973004,77.621872],[12.972926,77.621669],[12.972871,77.621523],[12.972804,77.621309],[12.972749,77.621065],[12.97271,77.620891],[12.972682,77.620725],[12.972662,77.620545],[12.972657,77.620493],[12.972644,77.620329],[12.972645,77.620245],[12.972647,77.620224],[12.972669,77.62011],[12.972677,77.62003],[12.972671,77.619885],[12.972584,77.619708],[12.972583,77.619704]];
+/* Real Bengaluru road-snapped OSRM fallback geometry (Residency Rd -> MG Rd/Cubbon Park Kitchen -> Trinity/Ulsoor) */
+const FALLBACK_LEG1 = [[12.966477,77.598515],[12.966517,77.598559],[12.966575,77.598623],[12.966616,77.598668],[12.966999,77.59909],[12.967174,77.59929],[12.967284,77.599417],[12.967524,77.599699],[12.967706,77.599924],[12.967907,77.600194],[12.967919,77.600212],[12.967935,77.600237],[12.968,77.600335],[12.968044,77.60044],[12.96843,77.60107],[12.968459,77.601116],[12.968622,77.601369],[12.968839,77.601672],[12.968965,77.601848],[12.969053,77.601958],[12.969142,77.602068],[12.969419,77.602402],[12.969364,77.602458],[12.969287,77.602508],[12.968939,77.60265],[12.968268,77.602908],[12.968102,77.602973],[12.967894,77.60307],[12.96755,77.603217],[12.967484,77.603247],[12.967373,77.603297],[12.967305,77.60333],[12.967115,77.603409],[12.966718,77.603584],[12.966666,77.603605],[12.966264,77.603756],[12.966232,77.603767],[12.965958,77.603856],[12.965837,77.603869],[12.965764,77.603879],[12.965745,77.603742],[12.965662,77.603032],[12.965618,77.602693],[12.965609,77.602623],[12.96556,77.602273],[12.965545,77.602168],[12.965521,77.601999],[12.965477,77.601692],[12.965451,77.601487],[12.965442,77.601414],[12.965394,77.601038],[12.965371,77.600875],[12.96536,77.600804],[12.965297,77.600367],[12.965275,77.600181],[12.965221,77.59971],[12.965192,77.599491],[12.965227,77.59931],[12.965185,77.599007],[12.965175,77.59895],[12.965159,77.598834],[12.96502,77.597796],[12.964946,77.597244],[12.964944,77.597226],[12.964939,77.597174],[12.964946,77.597019],[12.964833,77.596968],[12.964835,77.596799],[12.964852,77.596646],[12.964862,77.596571],[12.96487,77.596501],[12.964926,77.596243],[12.964963,77.596138],[12.965029,77.596008],[12.96508,77.595952],[12.965197,77.595835],[12.965333,77.595722],[12.965523,77.595596],[12.965826,77.595398],[12.965938,77.595332],[12.966397,77.595062],[12.966514,77.595],[12.966778,77.594836],[12.966827,77.5948],[12.967041,77.594643],[12.967081,77.594611],[12.967089,77.594602],[12.96748,77.594214],[12.967527,77.594155],[12.967665,77.593912],[12.967736,77.593752],[12.967778,77.593636],[12.967812,77.593536],[12.967944,77.592966],[12.967961,77.592893],[12.967981,77.592805],[12.967995,77.592748],[12.968022,77.592629],[12.968044,77.592488],[12.968104,77.592091],[12.968123,77.591886],[12.968121,77.591847],[12.968063,77.591306],[12.967967,77.590992],[12.967937,77.590894],[12.967926,77.59085],[12.967876,77.590682],[12.967826,77.590504],[12.96781,77.590445],[12.967786,77.590361],[12.967742,77.590058],[12.967774,77.589759],[12.967765,77.589496],[12.967762,77.589369],[12.967775,77.589284],[12.967797,77.589229],[12.967839,77.589196],[12.967872,77.589184],[12.967939,77.589192],[12.967989,77.589213],[12.968033,77.589261],[12.968306,77.589512],[12.968427,77.589613],[12.968439,77.589628],[12.970184,77.591704],[12.970286,77.591826],[12.97034,77.591891],[12.970528,77.592122],[12.970556,77.592152],[12.971801,77.593543],[12.971852,77.593687],[12.971858,77.593809],[12.971819,77.593903],[12.971782,77.593968],[12.971751,77.594004],[12.971574,77.594033],[12.971565,77.594035],[12.971226,77.59411],[12.971107,77.594136]];
+const FALLBACK_LEG2 = [[12.971107,77.594136],[12.970979,77.594164],[12.970952,77.594169],[12.970805,77.594199],[12.970736,77.594214],[12.970688,77.594224],[12.970516,77.594259],[12.970336,77.594296],[12.969315,77.594525],[12.968983,77.5946],[12.968736,77.594645],[12.968708,77.594651],[12.968527,77.594684],[12.967648,77.594875],[12.967485,77.594907],[12.967441,77.594917],[12.967325,77.594944],[12.967201,77.594847],[12.967139,77.594789],[12.967105,77.594727],[12.967087,77.594673],[12.967089,77.594602],[12.96748,77.594214],[12.967527,77.594155],[12.967665,77.593912],[12.967736,77.593752],[12.967778,77.593636],[12.967812,77.593536],[12.967944,77.592966],[12.967961,77.592893],[12.967981,77.592805],[12.967995,77.592748],[12.968022,77.592629],[12.968044,77.592488],[12.968104,77.592091],[12.968123,77.591886],[12.968121,77.591847],[12.968063,77.591306],[12.967967,77.590992],[12.967937,77.590894],[12.967926,77.59085],[12.967876,77.590682],[12.967826,77.590504],[12.96781,77.590445],[12.967786,77.590361],[12.967742,77.590058],[12.967774,77.589759],[12.967765,77.589496],[12.967762,77.589369],[12.967775,77.589284],[12.967797,77.589229],[12.967839,77.589196],[12.967872,77.589184],[12.967939,77.589192],[12.967989,77.589213],[12.968033,77.589261],[12.968306,77.589512],[12.968427,77.589613],[12.968439,77.589628],[12.970184,77.591704],[12.970286,77.591826],[12.97034,77.591891],[12.970528,77.592122],[12.970556,77.592152],[12.971801,77.593543],[12.971946,77.593719],[12.972034,77.593831],[12.972067,77.593867],[12.972174,77.59397],[12.972206,77.594011],[12.972259,77.59407],[12.97246,77.594226],[12.973084,77.59475],[12.97344,77.595041],[12.973607,77.595223],[12.97373,77.595372],[12.973902,77.595583],[12.974067,77.595777],[12.974253,77.596001],[12.97463,77.596459],[12.974735,77.596585],[12.974942,77.59684],[12.97502,77.596943],[12.975144,77.597125],[12.975434,77.597541],[12.975717,77.597936],[12.975833,77.598092],[12.97594,77.59824],[12.976297,77.598726],[12.976523,77.598994],[12.976561,77.599033],[12.976583,77.599061],[12.976644,77.599133],[12.976672,77.599195],[12.9767,77.599334],[12.976704,77.599499],[12.9767,77.599602],[12.976687,77.600029],[12.976679,77.600293],[12.976661,77.600859],[12.976632,77.601607],[12.976632,77.601678],[12.976639,77.601792],[12.976736,77.601785],[12.976843,77.601809],[12.977133,77.601877],[12.977717,77.602014],[12.977937,77.602069],[12.979057,77.602349],[12.979084,77.602355],[12.979112,77.602362],[12.979205,77.602388],[12.979315,77.602425],[12.979284,77.602513],[12.97926,77.602588],[12.978999,77.603454],[12.978898,77.603754],[12.978712,77.604315],[12.978508,77.604943],[12.978345,77.605438],[12.978329,77.605485],[12.978203,77.605905],[12.977978,77.606555],[12.977955,77.606628],[12.977934,77.606694],[12.977919,77.606737],[12.977881,77.606849],[12.977658,77.607509],[12.977617,77.607638],[12.977605,77.60768],[12.977585,77.607742],[12.977529,77.607925],[12.977307,77.60861],[12.977275,77.608716],[12.977244,77.608797],[12.977196,77.608925],[12.977185,77.608949],[12.976879,77.609918],[12.976402,77.611354],[12.97623,77.611874],[12.975891,77.612893],[12.97579,77.613197]];
 const blank = () => ({riders: [], restaurants: [], customers: [], orders: [], active: ""});
 
 let state = blank();
@@ -131,11 +131,22 @@ async function api(path, {method = "GET", body, token, headers = {}, signal} = {
     if (res.status === 401 && authSession && token && token === authSession.token) {
       clearAuth(false);
     }
-    const err = new Error((data && data.error && data.error.message) || "Request failed (" + res.status + ")");
+    let msg = (data && data.error && data.error.message) || "";
+    if (res.status === 429) {
+      const wait = res.headers.get("Retry-After");
+      msg = wait
+        ? "Too many requests — please wait " + wait + "s and try again."
+        : (msg || "Too many requests — please wait a moment and try again.");
+    } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+      msg = "Server is waking up (" + res.status + ") — please retry in a few seconds.";
+    } else if (!msg) {
+      msg = "Request failed (" + res.status + ")";
+    }
+    const err = new Error(msg);
     err.status = res.status;
     throw err;
   }
-  if (data === null) throw new Error("Unexpected non-JSON response (" + res.status + ")");
+  if (data === null || typeof data !== "object") throw new Error("Unexpected response from server (" + res.status + "). Please retry.");
   return data;
 }
 
@@ -221,6 +232,7 @@ function fillSelect(id, items, prefix, selected, placeholder) {
     const opt = node("option", "", placeholder);
     opt.value = "";
     select.append(opt);
+    select.value = "";
   }
   items.forEach((item, i) => {
     const opt = node("option", "", prefix + " " + (i + 1) + " · " + short(item.id) +
@@ -251,20 +263,27 @@ async function spawnActors(near = DEFAULT_NEAR) {
     method: "POST",
     body: {riders: 3, restaurants: 1, customers: 1, near: baseNear, rider_capacity: 2},
   });
-  ["riders", "restaurants", "customers"].forEach(role => {
-    (Array.isArray(data[role]) ? data[role] : []).forEach((item, i) => {
+  const roles = ["riders", "restaurants", "customers"];
+  const validItem = x => x && typeof x.id === "string" && x.id && typeof x.token === "string" && x.token;
+  const validShape = roles.every(role => Array.isArray(data[role]) && data[role].length > 0 && data[role].every(validItem));
+  if (!validShape) {
+    throw new Error("Malformed actor response from /api/eval/actors — please try again.");
+  }
+  roles.forEach(role => {
+    data[role].forEach((item, i) => {
       state[role].push({...item, coords: actorSpawnCoords(baseNear, i)});
     });
   });
-  const firstRider = data.riders && data.riders[0];
-  const firstRest = data.restaurants && data.restaurants[0];
-  const firstCust = data.customers && data.customers[0];
+  const firstRider = data.riders[0];
+  const firstRest = data.restaurants[0];
+  const firstCust = data.customers[0];
   const firstRiderCoords = actorSpawnCoords(baseNear, 0);
-  if (firstRider) selectedRider = firstRider.id;
+  selectedRider = firstRider.id;
   save();
   renderActors();
-  if (firstCust) $("customer").value = firstCust.id;
-  if (firstRest) $("restaurant").value = firstRest.id;
+  $("customer").value = firstCust.id;
+  $("restaurant").value = firstRest.id;
+  $("rider").value = firstRider.id;
   $("rider-lat").value = firstRiderCoords.lat.toFixed(4);
   $("rider-lng").value = firstRiderCoords.lng.toFixed(4);
   await refreshOffers();
@@ -286,6 +305,17 @@ $("reset").addEventListener("click", () => {
   if (!confirm("Clear this browser's sandbox session? Server-side orders will remain.")) return;
   cancelDemo();
   stopTracking();
+  if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
+  lastRiderPos = null;
+  lastRiderLeg = "";
+  fittedOrderId = "";
+  routeOrderId = "";
+  activeLeg1 = null;
+  activeLeg2 = null;
+  if (pickupLineRemain) pickupLineRemain.setLatLngs([]);
+  if (deliveryLineDone) deliveryLineDone.setLatLngs([]);
+  if (deliveryLineRemain) deliveryLineRemain.setLatLngs([]);
+  if (riderMarker) riderMarker.setOpacity(0);
   state = blank();
   selectedRider = "";
   offerCounts.clear();
@@ -580,6 +610,7 @@ function ensureOrderRoutes(o, rest, dest, riderLoc) {
   }).finally(() => { routeBusy = false; });
 }
 function renderMap(o) {
+  if (!o || typeof o !== "object") return;
   const {rest, dest, riderLoc} = getOrderCoords(o);
   const seconds = trackingData && trackingData.eta_seconds;
   const etaText = o.status === "DELIVERED" ? "Delivered"
@@ -599,8 +630,10 @@ function renderMap(o) {
   else if (o.status === "CANCELLED") statusText = "Order cancelled";
   $("map-status-text").textContent = statusText;
 
+  const leg1 = Array.isArray(activeLeg1) ? activeLeg1.filter(isValidPair) : [];
+  const leg2 = Array.isArray(activeLeg2) ? activeLeg2.filter(isValidPair) : [];
   const isDelivery = o.status === "PICKED_UP" || o.status === "DELIVERED";
-  const activeRoute = isDelivery ? (activeLeg2 || FALLBACK_LEG2) : (activeLeg1 || FALLBACK_LEG1);
+  const activeRoute = isDelivery ? leg2 : leg1;
   if (o.status === "DELIVERED") {
     $("map-distance-text").textContent = "Arrived";
   } else if (riderLoc) {
@@ -609,7 +642,7 @@ function renderMap(o) {
     const dist = remPts.length >= 2 ? routeLength(remPts) : haversineMeters(riderLoc, isDelivery ? dest : rest);
     $("map-distance-text").textContent = formatDistance(dist) + (isDelivery ? " to customer" : " to kitchen");
   } else {
-    const fullDist = activeLeg2 ? routeLength(activeLeg2) : haversineMeters(rest, dest);
+    const fullDist = leg2.length >= 2 ? routeLength(leg2) : haversineMeters(rest, dest);
     $("map-distance-text").textContent = formatDistance(fullDist).replace(" away", "") + " road route";
   }
   $("map-coords").textContent = riderLoc ? `${riderLoc.lat.toFixed(4)}, ${riderLoc.lng.toFixed(4)}` : "";
@@ -635,7 +668,6 @@ function renderMap(o) {
     customerMarker.setLatLng([dest.lat, dest.lng]);
   }
 
-  const leg2 = activeLeg2 || [];
   if (o.status === "CANCELLED") {
     if (riderAnimFrame) { cancelAnimationFrame(riderAnimFrame); riderAnimFrame = null; }
     pickupLineRemain.setLatLngs([]);
@@ -660,7 +692,7 @@ function renderMap(o) {
     }
     riderMarker.setOpacity(1);
     const legKey = isDelivery ? "delivery" : "pickup";
-    const legPts = isDelivery ? (activeLeg2 || [[rest.lat, rest.lng], [dest.lat, dest.lng]]) : (activeLeg1 || [[riderLoc.lat, riderLoc.lng], [rest.lat, rest.lng]]);
+    const legPts = isDelivery ? (leg2.length >= 2 ? leg2 : [[rest.lat, rest.lng], [dest.lat, dest.lng]]) : (leg1.length >= 2 ? leg1 : [[riderLoc.lat, riderLoc.lng], [rest.lat, rest.lng]]);
     const moved = !lastRiderPos || lastRiderLeg !== legKey || haversineMeters(lastRiderPos, riderLoc) > 2;
     if (moved) {
       animateRiderAlongRoute(legPts, lastRiderLeg === legKey ? lastRiderPos : null, riderLoc, isDelivery);
@@ -668,13 +700,13 @@ function renderMap(o) {
       lastRiderLeg = legKey;
     }
   } else {
-    pickupLineRemain.setLatLngs(activeLeg1 || []);
+    pickupLineRemain.setLatLngs(leg1);
     deliveryLineDone.setLatLngs([]);
     deliveryLineRemain.setLatLngs(leg2);
     if (riderMarker) riderMarker.setOpacity(0);
   }
 
-  if (fittedOrderId !== o.id && activeLeg2) {
+  if (fittedOrderId !== o.id && leg2.length >= 2) {
     fitMapBounds(o);
     fittedOrderId = o.id;
   }
@@ -1228,7 +1260,7 @@ async function pollAllOffers() {
   await Promise.all(state.riders.map(async rider => {
     try {
       const data = await api("/api/riders/" + rider.id + "/offers", {token: rider.token});
-      counts.set(rider.id, data.offers.length);
+      counts.set(rider.id, Array.isArray(data.offers) ? data.offers.length : 0);
     } catch (_) {}
   }));
   offerCounts = counts;
