@@ -17,7 +17,9 @@ $env:ENABLE_EVAL_ACTORS="true"
 python -m tomato
 ```
 
-Open [API docs](http://localhost:8000/docs) or [health](http://localhost:8000/health). Alternatively, run `docker compose up --build` for an evaluation instance with a persistent volume.
+Open [Dispatch Studio](http://localhost:8000/) or [API docs](http://localhost:8000/docs). The studio also lives at `/ui`. Alternatively, run `docker compose up --build` for an evaluation instance with a persistent volume.
+
+In the studio, spawn actors, place an order, trigger mock payment, then use the status buttons to accept and mark it ready. Accept the rider offer in the dispatch console and advance pickup and delivery. The tracker streams updates and the support drawer answers questions about the selected order. Location pings can be sent manually or every five seconds. Actor credentials stay in the browser session. Mock payment uses the public evaluation secret and requires HTTPS or localhost.
 
 ## API
 
@@ -65,12 +67,12 @@ Send `{"id":"evt-1","type":"payment.succeeded","data":{"order_id":"…","amount"
 | `JWT_SECRET` | Render generates a 256-bit value. Production requires at least 32 characters |
 | `PAYMENT_WEBHOOK_SECRET` | `whsec_aiopen_r2_test` for evaluation |
 | `ENABLE_EVAL_ACTORS` | `true` for evaluation |
-| `DB_PATH` | `/data/tomato.db` on the persistent disk |
+| `DB_PATH` | `/tmp/tomato.db` on Render free, using ephemeral storage |
 | `HOST` / `PORT` | Docker sets `0.0.0.0`; Render supplies `PORT` |
 | `OPENAI_API_KEY` / `SUPPORT_MODEL` | Optional model access and model name |
 | `DISPATCH_RADIUS_METERS` | Optional, defaults to 5000 |
 
-Create a Render Blueprint from this repository and branch `main`. The blueprint provisions a paid starter web service with a 1 GB disk mounted at `/data` and health checks at `/health`. Review the cost before applying. Evaluation actor creation and the public test webhook secret are intended for testing only. Disable the hook and rotate the webhook secret for real traffic.
+Create a Render Blueprint from this repository and branch `main`. The blueprint provisions a free web service with health checks at `/health`. Its SQLite data can be lost on restart or redeploy. Evaluation actor creation and the public test webhook secret are intended for testing only. Disable the hook and rotate the webhook secret for real traffic.
 
 ## Tests and simulation
 

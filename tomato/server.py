@@ -12,6 +12,7 @@ from .db import Database
 from .docs import HTML, spec
 from .security import verify, signature_ok
 from .service import Service, Error, fail, order, authorize_order
+from .ui import ASSETS, asset
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -91,6 +92,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method, path):
         s = self.server.service
+        if method=="GET" and path in ASSETS:
+            data, content_type = asset(path)
+            return self.send(200,data,content_type)
         if method=="GET" and path=="/health":
             return self.send(200,{"ok":True})
         if method=="GET" and path=="/openapi.json":
