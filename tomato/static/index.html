@@ -16,33 +16,60 @@
     <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l2 13H3L5 8Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></symbol>
     <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m5 17 5-9 5 9H5m10 0 3-10h3M8 8h4"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4"/><path d="M3 9h18l-1.2 4a2.2 2.2 0 0 1-4.1.2 2.2 2.2 0 0 1-3.7 0 2.2 2.2 0 0 1-3.7 0A2.2 2.2 0 0 1 4.2 13Z"/><path d="M5 13v7h14v-7"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 1 1 17-5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 5 12 7-12 7Z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
     <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6zM14 3v6h6M9 13h8m-8 4h6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 3 19 9-19 9 4-9-4-9Zm4 9h15"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4m0 3h.01"/></symbol>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.2 6.2L20 12l-5.8 2.8L12 21l-2.2-6.2L4 12l5.8-2.8Z"/></symbol>
   </svg>
+
   <header class="topbar">
     <div class="nav wrap">
       <a class="brand" href="/" aria-label="Tomato home">
         <span class="brand-mark"><svg class="icon"><use href="#i-bowl"/></svg></span>Tomato<span class="brand-dot">.</span>
       </a>
-      <span class="nav-divider"></span><span class="nav-title">Dispatch Studio</span>
+      <span class="nav-divider"></span>
+      <span class="nav-title">Dispatch Studio</span>
       <div class="nav-actions">
         <a class="health" id="health" href="/health"><span class="health-dot"></span><span id="health-text">Checking</span><span class="health-path">· /health</span></a>
         <a class="docs-link" href="/docs"><svg class="icon"><use href="#i-doc"/></svg><span>OpenAPI Docs</span></a>
       </div>
     </div>
   </header>
+
   <main class="wrap">
     <section class="hero">
       <div class="hero-copy">
-        <div class="eyebrow hero-tag"><span class="spark">✦</span> INTERACTIVE SANDBOX</div>
+        <div class="eyebrow hero-tag"><span class="spark">✦</span> LIVE DISPATCH SANDBOX</div>
         <h1>Dispatch Studio</h1>
-        <p>From kitchen to doorstep. Create orders, dispatch riders and follow every update in real time.</p>
-        <div class="hero-meta"><span><svg class="icon"><use href="#i-grid"/></svg> API playground</span><i></i><span><svg class="icon"><use href="#i-clock"/></svg> Live tracking</span></div>
+        <p>From kitchen to doorstep. Place orders, verify signed payments, dispatch riders, and track every ping in real time.</p>
+        <div class="hero-cta-row">
+          <button class="btn hero-btn" id="quick-demo" type="button">
+            <svg class="icon"><use href="#i-play"/></svg>
+            <span>Run Quick Demo</span>
+          </button>
+          <button class="btn hero-btn-ghost" id="hero-spawn" type="button">
+            <svg class="icon"><use href="#i-users"/></svg>
+            <span>Spawn Actors</span>
+          </button>
+        </div>
+        <div class="hero-meta">
+          <span><svg class="icon"><use href="#i-radar"/></svg> SSE live map</span>
+          <i></i>
+          <span><svg class="icon"><use href="#i-clock"/></svg> Real-time ETA</span>
+          <i></i>
+          <span><svg class="icon"><use href="#i-spark"/></svg> AI support</span>
+        </div>
       </div>
       <div class="hero-art" aria-hidden="true">
         <svg viewBox="0 0 420 235" role="presentation">
@@ -88,53 +115,349 @@
         </svg>
       </div>
     </section>
+
     <section class="setup card">
       <div class="setup-icon"><svg class="icon"><use href="#i-users"/></svg></div>
-      <div class="setup-copy"><div class="eyebrow muted">01 / SESSION</div><h2>Sandbox actors</h2><p id="actor-summary">Create test customers, a restaurant and riders to get started.</p></div>
-      <div class="setup-actions"><button class="btn secondary" id="reset" hidden>Reset session</button><button class="btn primary" id="spawn"><svg class="icon"><use href="#i-users"/></svg> Spawn Actors</button></div>
+      <div class="setup-copy">
+        <div class="eyebrow muted">01 / SANDBOX SESSION</div>
+        <h2>Test actors &amp; quick demo</h2>
+        <p id="actor-summary">Spawn test customers, a restaurant, and riders — or launch the automated happy-path demo.</p>
+      </div>
+      <div class="setup-actions">
+        <button class="btn secondary" id="reset" type="button" hidden>Reset session</button>
+        <button class="btn secondary" id="spawn" type="button"><svg class="icon"><use href="#i-users"/></svg><span>Spawn Actors</span></button>
+        <button class="btn primary" id="demo-bar-btn" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Run Quick Demo</span></button>
+      </div>
     </section>
-    <div class="workspace">
-      <section class="card panel order-panel">
-        <div class="panel-heading"><div class="heading-icon"><svg class="icon"><use href="#i-bag"/></svg></div><div><div class="eyebrow muted">02 / CUSTOMER</div><h2>Order workspace</h2></div></div>
-        <form id="order-form" class="order-form">
-          <div class="field-row"><label>Customer<select id="customer" required><option value="">Spawn actors first</option></select></label><label>Restaurant<select id="restaurant" required><option value="">Spawn actors first</option></select></label></div>
-          <div class="field-row three"><label>Total (minor units)<input id="total" type="number" min="1" max="100000000" value="24900" required></label><label>Delivery latitude<input id="dest-lat" type="number" step="any" min="-90" max="90" value="12.9780" required></label><label>Delivery longitude<input id="dest-lng" type="number" step="any" min="-180" max="180" value="77.6000" required></label></div>
-          <button class="btn primary" id="place" disabled>Place order <svg class="icon"><use href="#i-arrow"/></svg></button>
-        </form>
-        <div class="section-line"></div>
-        <div class="subhead"><h3>Order tracker</h3><span class="small-badge" id="order-count">0 orders</span></div>
-        <label class="order-select" id="order-select-label" hidden>Active order<select id="order-select"></select></label>
-        <div id="tracker" class="empty"><svg class="icon"><use href="#i-pin"/></svg><strong>No active order</strong><span>Place an order to see its live timeline and ETA.</span></div>
+
+    <div id="demo-banner" class="demo-banner card" role="status" aria-live="polite" hidden>
+      <div class="demo-spinner" aria-hidden="true"></div>
+      <div class="demo-copy">
+        <strong id="demo-title">Running happy-path demo…</strong>
+        <span id="demo-detail">Preparing sandbox actors</span>
+      </div>
+      <div class="demo-progress" aria-hidden="true"><div id="demo-bar" class="demo-progress-fill"></div></div>
+      <button class="btn secondary sm" id="demo-cancel" type="button">Cancel</button>
+    </div>
+
+    <div class="kpi-strip" aria-label="Session overview">
+      <div class="kpi-card">
+        <span class="kpi-label">Orders</span>
+        <strong id="kpi-orders">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Active status</span>
+        <strong id="kpi-status">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Live ETA</span>
+        <strong id="kpi-eta">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Open offers</span>
+        <strong id="kpi-offers">0</strong>
+      </div>
+    </div>
+
+    <div class="tabs-bar" role="tablist" aria-label="Dispatch workspace sections">
+      <button class="tab-btn active" id="tab-tracker" role="tab" aria-selected="true" aria-controls="panel-tracker" data-tab="tracker" type="button">
+        <svg class="icon"><use href="#i-radar"/></svg>
+        <span>Live Tracker</span>
+        <span class="tab-badge" id="tab-badge-tracker">0</span>
+      </button>
+      <button class="tab-btn" id="tab-order" role="tab" aria-selected="false" aria-controls="panel-order" data-tab="order" type="button">
+        <svg class="icon"><use href="#i-bag"/></svg>
+        <span>Customer Order</span>
+      </button>
+      <button class="tab-btn" id="tab-rider" role="tab" aria-selected="false" aria-controls="panel-rider" data-tab="rider" type="button">
+        <svg class="icon"><use href="#i-bike"/></svg>
+        <span>Rider &amp; Dispatch</span>
+        <span class="tab-badge" id="tab-badge-offers">0</span>
+      </button>
+    </div>
+
+    <div class="tab-panels">
+      <!-- TAB 1: LIVE TRACKER -->
+      <section id="panel-tracker" class="card panel tab-panel active" role="tabpanel" aria-labelledby="tab-tracker">
+        <div class="panel-head-row">
+          <div class="panel-heading">
+            <div class="heading-icon"><svg class="icon"><use href="#i-radar"/></svg></div>
+            <div>
+              <div class="eyebrow muted">LIVE ORDER TRACKING</div>
+              <h2>Status, route map &amp; ETA</h2>
+            </div>
+          </div>
+          <label class="order-select" id="order-select-label" hidden>
+            <span>Active order</span>
+            <select id="order-select"></select>
+          </label>
+        </div>
+
+        <div id="tracker-empty" class="empty hero-empty">
+          <svg class="icon"><use href="#i-radar"/></svg>
+          <strong>No active order yet</strong>
+          <span>Place an order in Customer Order or click <b>Run Quick Demo</b> to watch the full delivery live.</span>
+          <div class="empty-actions">
+            <button class="btn primary sm" id="empty-demo-btn" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Run Quick Demo</span></button>
+            <button class="btn secondary sm" id="empty-order-btn" type="button"><svg class="icon"><use href="#i-bag"/></svg><span>Place an order</span></button>
+          </div>
+        </div>
+
         <div id="track-content" hidden>
-          <div class="track-top"><div><div class="eyebrow muted">ORDER ID</div><div id="track-id" class="mono"></div></div><span class="eta"><svg class="icon"><use href="#i-clock"/></svg><span id="eta">ETA pending</span></span></div>
-          <ol id="timeline" class="timeline"></ol>
-          <div id="rider-line" class="detail-line"><svg class="icon"><use href="#i-bike"/></svg><span id="assigned">Rider not assigned</span></div>
-          <div id="order-actions" class="actions"></div>
-          <div id="track-live" class="stream-note">Connecting to live tracking…</div>
+          <div class="track-header">
+            <div class="track-id-block">
+              <div class="eyebrow muted">ORDER ID</div>
+              <div class="track-id-line">
+                <span id="track-id" class="mono"></span>
+                <span id="track-amount" class="meta-chip"></span>
+                <span id="track-payment" class="meta-chip"></span>
+              </div>
+            </div>
+            <div class="track-badges">
+              <span id="status-pill" class="status-pill">PLACED</span>
+              <span class="eta-badge" id="eta-badge">
+                <svg class="icon"><use href="#i-clock"/></svg>
+                <span id="eta">ETA pending</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="stepper-wrap" id="stepper-wrap">
+            <div class="stepper-rail" id="stepper-rail" aria-hidden="true"><div id="stepper-fill" class="stepper-fill"></div></div>
+            <ol id="timeline" class="stepper" aria-label="Order progress"></ol>
+            <div id="cancelled-banner" class="cancelled-banner" hidden>
+              <svg class="icon"><use href="#i-alert"/></svg>
+              <span>This order was cancelled. No further dispatch actions are available.</span>
+            </div>
+          </div>
+
+          <div class="tracker-grid">
+            <div class="map-card">
+              <svg id="live-map" class="live-map" viewBox="0 0 560 280" role="img" aria-label="Live delivery route map showing restaurant, customer, and rider">
+                <defs>
+                  <pattern id="cityGrid" width="44" height="44" patternUnits="userSpaceOnUse">
+                    <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#ece6e8" stroke-width="1"/>
+                  </pattern>
+                  <filter id="pinShadow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#2a1518" flood-opacity=".22"/>
+                  </filter>
+                  <linearGradient id="routeGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#E23744"/>
+                    <stop offset="100%" stop-color="#ff6b57"/>
+                  </linearGradient>
+                </defs>
+                <rect width="560" height="280" fill="#f7f4f5"/>
+                <rect width="560" height="280" fill="url(#cityGrid)"/>
+                <!-- Stylized city blocks & parks -->
+                <rect x="28" y="24" width="108" height="62" rx="10" fill="#efe9eb"/>
+                <rect x="168" y="18" width="90" height="72" rx="10" fill="#e5f2e7"/>
+                <rect x="296" y="28" width="118" height="58" rx="10" fill="#efe9eb"/>
+                <rect x="442" y="24" width="90" height="76" rx="10" fill="#efe9eb"/>
+                <rect x="42" y="122" width="124" height="72" rx="10" fill="#efe9eb"/>
+                <rect x="206" y="138" width="128" height="74" rx="10" fill="#efe9eb"/>
+                <rect x="372" y="134" width="142" height="68" rx="10" fill="#e7f3e9"/>
+                <rect x="34" y="220" width="160" height="44" rx="10" fill="#efe9eb"/>
+                <rect x="234" y="228" width="126" height="36" rx="10" fill="#efe9eb"/>
+                <rect x="394" y="222" width="132" height="42" rx="10" fill="#efe9eb"/>
+                <!-- Arterial roads -->
+                <path d="M0 108 H560 M0 212 H560 M184 0 V280 M356 0 V280" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+                <path d="M0 108 H560 M0 212 H560 M184 0 V280 M356 0 V280" stroke="#e4dde0" stroke-width="1" stroke-dasharray="10 10"/>
+                <path d="M88 280 Q240 180 500 22" fill="none" stroke="#ffffff" stroke-width="9" opacity=".8"/>
+
+                <!-- Dynamic route lines -->
+                <line id="map-route-bg" x1="115" y1="205" x2="445" y2="75" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity=".9"/>
+                <line id="map-route" x1="115" y1="205" x2="445" y2="75" stroke="#c7b9be" stroke-width="3.5" stroke-dasharray="8 7" stroke-linecap="round"/>
+                <line id="map-route-active" x1="115" y1="205" x2="115" y2="205" stroke="url(#routeGrad)" stroke-width="4" stroke-linecap="round" opacity="0"/>
+
+                <!-- Restaurant pin -->
+                <g id="map-restaurant" class="map-pin" transform="translate(115 205)" filter="url(#pinShadow)">
+                  <circle r="16" fill="#fff0f1" stroke="#E23744" stroke-width="2.5"/>
+                  <g transform="translate(-8 -8) scale(.67)" fill="none" stroke="#E23744" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 9V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4"/><path d="M3 9h18l-1.2 4a2.2 2.2 0 0 1-4.1.2 2.2 2.2 0 0 1-3.7 0 2.2 2.2 0 0 1-3.7 0A2.2 2.2 0 0 1 4.2 13Z"/><path d="M5 13v7h14v-7"/>
+                  </g>
+                  <rect x="-29" y="21" width="58" height="19" rx="9.5" fill="#ffffff" stroke="#ebd4d7"/>
+                  <text y="34" text-anchor="middle" class="map-label">Kitchen</text>
+                </g>
+
+                <!-- Customer pin -->
+                <g id="map-customer" class="map-pin" transform="translate(445 75)" filter="url(#pinShadow)">
+                  <circle r="16" fill="#ecfdf3" stroke="#1e8e55" stroke-width="2.5"/>
+                  <g transform="translate(-8 -8) scale(.67)" fill="none" stroke="#1e8e55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+                  </g>
+                  <rect x="-32" y="21" width="64" height="19" rx="9.5" fill="#ffffff" stroke="#cbe9d6"/>
+                  <text y="34" text-anchor="middle" class="map-label">Drop-off</text>
+                </g>
+
+                <!-- Animated rider marker -->
+                <g id="map-rider" class="map-rider" transform="translate(115 205)" opacity="0">
+                  <circle class="rider-pulse" r="20" fill="#E23744" opacity=".25"/>
+                  <circle r="14" fill="#E23744" stroke="#ffffff" stroke-width="3" filter="url(#pinShadow)"/>
+                  <circle r="4.5" fill="#ffffff"/>
+                </g>
+              </svg>
+
+              <div class="map-overlay-top">
+                <span id="map-status-pill" class="map-chip">
+                  <span class="live-dot"></span>
+                  <span id="map-status-text">Awaiting rider assignment</span>
+                </span>
+                <span id="map-eta-chip" class="map-chip eta-chip">
+                  <svg class="icon"><use href="#i-clock"/></svg>
+                  <span id="map-eta-text">ETA pending</span>
+                </span>
+              </div>
+
+              <div class="map-overlay-bottom">
+                <span id="map-distance-pill" class="map-chip soft">
+                  <svg class="icon"><use href="#i-pin"/></svg>
+                  <span id="map-distance-text">Route ready</span>
+                </span>
+                <span id="map-coords" class="map-chip soft mono"></span>
+              </div>
+            </div>
+
+            <div class="tracker-side">
+              <div class="info-box">
+                <div class="eyebrow muted">RIDER &amp; CONNECTION</div>
+                <div id="rider-line" class="detail-line">
+                  <svg class="icon"><use href="#i-bike"/></svg>
+                  <span id="assigned">Rider not assigned</span>
+                </div>
+                <div id="track-live" class="stream-note">Connecting to live tracking…</div>
+              </div>
+
+              <div class="info-box">
+                <div class="eyebrow muted">NEXT LIFECYCLE ACTION</div>
+                <div id="order-actions" class="actions"></div>
+              </div>
+
+              <div class="info-box feed-box">
+                <div class="feed-head">
+                  <div class="eyebrow muted">LIVE SSE STREAM</div>
+                  <svg class="icon"><use href="#i-activity"/></svg>
+                </div>
+                <ul id="event-feed" class="event-feed" aria-live="polite">
+                  <li class="feed-empty">Waiting for live events…</li>
+                </ul>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
-      <section class="card panel rider-panel">
-        <div class="panel-heading"><div class="heading-icon"><svg class="icon"><use href="#i-bike"/></svg></div><div><div class="eyebrow muted">03 / RIDER</div><h2>Dispatch console</h2></div></div>
-        <label>Rider<select id="rider"><option value="">Spawn actors first</option></select></label>
-        <form id="location-form">
-          <div class="field-row"><label>Latitude<input id="rider-lat" type="number" step="any" min="-90" max="90" value="12.9716" required></label><label>Longitude<input id="rider-lng" type="number" step="any" min="-180" max="180" value="77.5946" required></label></div>
-          <button class="btn secondary full" id="ping" disabled><svg class="icon"><use href="#i-pin"/></svg> Send location ping</button>
-          <label class="toggle"><input id="auto-ping" type="checkbox" disabled><span>Auto-ping every 5 seconds</span></label>
+
+      <!-- TAB 2: CUSTOMER ORDER -->
+      <section id="panel-order" class="card panel tab-panel" role="tabpanel" aria-labelledby="tab-order" hidden>
+        <div class="panel-heading">
+          <div class="heading-icon"><svg class="icon"><use href="#i-bag"/></svg></div>
+          <div>
+            <div class="eyebrow muted">CUSTOMER WORKSPACE</div>
+            <h2>Create a new order</h2>
+          </div>
+        </div>
+        <form id="order-form" class="order-form">
+          <div class="field-row">
+            <label>Customer<select id="customer" required><option value="">Spawn actors first</option></select></label>
+            <label>Restaurant<select id="restaurant" required><option value="">Spawn actors first</option></select></label>
+          </div>
+          <div class="field-row three">
+            <label>Total (minor units)<input id="total" type="number" min="1" max="100000000" value="24900" required><span id="total-preview" class="field-hint">₹249.00</span></label>
+            <label>Delivery latitude<input id="dest-lat" type="number" step="any" min="-90" max="90" value="12.9780" required></label>
+            <label>Delivery longitude<input id="dest-lng" type="number" step="any" min="-180" max="180" value="77.6000" required></label>
+          </div>
+          <div class="form-footer">
+            <button class="btn primary" id="place" type="submit" disabled><span>Place order</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+            <span class="field-hint">Creates an idempotent order (<code>Idempotency-Key</code>) and jumps to Live Tracker.</span>
+          </div>
         </form>
         <div class="section-line"></div>
-        <div class="subhead"><h3>Active offers</h3><span class="small-badge" id="offer-count">0</span></div>
-        <div id="offers" class="offer-list"><div class="empty compact">Select a rider to view offers.</div></div>
+        <div class="subhead">
+          <h3>Recent orders in this session</h3>
+          <span class="small-badge" id="order-count">0 orders</span>
+        </div>
+        <div id="orders-list" class="orders-list">
+          <div class="empty compact">
+            <svg class="icon"><use href="#i-bag"/></svg>
+            <strong>No orders placed yet</strong>
+            <span>Submit the form above or run the quick demo.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: RIDER & DISPATCH -->
+      <section id="panel-rider" class="card panel tab-panel" role="tabpanel" aria-labelledby="tab-rider" hidden>
+        <div class="panel-heading">
+          <div class="heading-icon"><svg class="icon"><use href="#i-bike"/></svg></div>
+          <div>
+            <div class="eyebrow muted">RIDER &amp; DISPATCH CONSOLE</div>
+            <h2>Location pings &amp; offers</h2>
+          </div>
+        </div>
+        <div class="rider-grid">
+          <div class="rider-col">
+            <label>Active rider<select id="rider"><option value="">Spawn actors first</option></select></label>
+            <form id="location-form">
+              <div class="field-row">
+                <label>Latitude<input id="rider-lat" type="number" step="any" min="-90" max="90" value="12.9716" required></label>
+                <label>Longitude<input id="rider-lng" type="number" step="any" min="-180" max="180" value="77.5946" required></label>
+              </div>
+              <button class="btn secondary full" id="ping" type="submit" disabled><svg class="icon"><use href="#i-pin"/></svg><span>Send location ping</span></button>
+              <label class="toggle"><input id="auto-ping" type="checkbox" disabled><span>Auto-ping every 5 seconds</span></label>
+            </form>
+          </div>
+          <div class="rider-col">
+            <div class="subhead">
+              <h3>Active offers</h3>
+              <span class="small-badge" id="offer-count">0</span>
+            </div>
+            <div id="offers" class="offer-list">
+              <div class="empty compact">
+                <svg class="icon"><use href="#i-bike"/></svg>
+                <strong>No active offers yet</strong>
+                <span>Mark an order READY to dispatch it to the nearest online rider.</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
-    <footer><span>Tomato Dispatch Studio</span><span>Evaluation workspace · Session-only credentials</span></footer>
+
+    <footer>
+      <span>Tomato Dispatch Studio · Zero external runtime dependencies</span>
+      <span>Evaluation workspace · Session-only credentials</span>
+    </footer>
   </main>
-  <button id="chat-toggle" class="chat-toggle" aria-controls="chat-panel" aria-expanded="false"><svg class="icon"><use href="#i-chat"/></svg><span>Ask support</span></button>
+
+  <!-- Floating AI Support Drawer -->
+  <button id="chat-toggle" class="chat-toggle" aria-controls="chat-panel" aria-expanded="false" type="button">
+    <svg class="icon"><use href="#i-chat"/></svg>
+    <span>Ask support</span>
+  </button>
   <aside id="chat-panel" class="chat-panel" aria-label="Order support" hidden>
-    <div class="chat-head"><div class="chat-avatar"><svg class="icon"><use href="#i-chat"/></svg></div><div><strong>Tomato Support</strong><small>Grounded in your order data</small></div><button id="chat-close" class="icon-btn" aria-label="Close support"><svg class="icon"><use href="#i-close"/></svg></button></div>
-    <div id="chat-log" class="chat-log" aria-live="polite"><div class="bubble bot">Hi! Select an order and ask me where it is or why it’s late.</div></div>
-    <div class="suggestions"><button data-question="Where is my order?">Where is my order?</button><button data-question="Why is it late?">Why is it late?</button></div>
-    <form id="chat-form"><input id="chat-input" placeholder="Ask about the active order…" maxlength="1000" required><button class="btn primary" aria-label="Send question"><svg class="icon"><use href="#i-send"/></svg></button></form>
+    <div class="chat-head">
+      <div class="chat-avatar"><svg class="icon"><use href="#i-chat"/></svg></div>
+      <div class="chat-head-copy">
+        <strong>Tomato Support</strong>
+        <small>Grounded in real order data</small>
+      </div>
+      <span id="chat-order-chip" class="chat-order-chip" hidden></span>
+      <button id="chat-close" class="icon-btn" aria-label="Close support" type="button"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="chat-log" class="chat-log" aria-live="polite">
+      <div class="bubble bot">
+        <p>Hi! I answer from live database facts using tool calls. Select an order and ask where it is or why it’s late.</p>
+      </div>
+    </div>
+    <div class="suggestions">
+      <button type="button" data-question="Where is my order?">Where is my order?</button>
+      <button type="button" data-question="Why is it late?">Why is it late?</button>
+    </div>
+    <form id="chat-form">
+      <input id="chat-input" placeholder="Ask about the active order…" maxlength="1000" required>
+      <button class="btn primary" aria-label="Send question" type="submit"><svg class="icon"><use href="#i-send"/></svg></button>
+    </form>
   </aside>
-  <div id="toast" class="toast" role="status" hidden></div>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>
