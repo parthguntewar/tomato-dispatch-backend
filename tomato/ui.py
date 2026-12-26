@@ -6,7 +6,7 @@ ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/ui": ("index.html", "text/html; charset=utf-8"),
     "/ui/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/ui/app.js": ("app.js", "application/javascript; charset=utf-8"),
 }
 
 def asset(path):

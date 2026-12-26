@@ -27,7 +27,7 @@ class UITests(unittest.TestCase):
             ("/", "text/html", "Dispatch Studio"),
             ("/ui", "text/html", "Dispatch Studio"),
             ("/ui/app.css", "text/css", "#E23744"),
-            ("/ui/app.js", "text/javascript", "/api/eval/actors"),
+            ("/ui/app.js", "application/javascript", "/api/eval/actors"),
         ]:
             with self.subTest(path=path), urllib.request.urlopen(self.base + path) as response:
                 self.assertEqual(response.status, 200)
