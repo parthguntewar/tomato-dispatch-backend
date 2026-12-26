@@ -215,7 +215,8 @@ class AuthSecurityTests(unittest.TestCase):
             _, headers, _ = self.req(path, headers={"X-Forwarded-Proto": "https"})
             self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
             self.assertEqual(headers.get("X-Frame-Options"), "DENY")
-            self.assertEqual(headers.get("Referrer-Policy"), "no-referrer")
+            expected_ref = "strict-origin-when-cross-origin" if path == "/" else "no-referrer"
+            self.assertEqual(headers.get("Referrer-Policy"), expected_ref)
             self.assertEqual(headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains")
             csp = headers.get("Content-Security-Policy", "")
             self.assertIn("frame-ancestors 'none'", csp)
@@ -225,6 +226,7 @@ class AuthSecurityTests(unittest.TestCase):
         # / and /ui allow Leaflet, OSM tiles, and OSRM with no unsafe-inline/unsafe-eval.
         for ui_path in ("/", "/ui"):
             _, ui_headers, _ = self.req(ui_path, headers={"X-Forwarded-Proto": "https"})
+            self.assertEqual(ui_headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
             ui_csp = ui_headers.get("Content-Security-Policy", "")
             self.assertIn("https://unpkg.com", ui_csp)
             self.assertIn("https://tile.openstreetmap.org", ui_csp)

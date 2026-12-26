@@ -415,7 +415,8 @@ function ensureLeafletMap(center) {
     });
     window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: "© OpenStreetMap",
+      attribution: "© OpenStreetMap contributors",
+      referrerPolicy: "strict-origin-when-cross-origin",
     }).addTo(leafletMap);
     pickupLineRemain = window.L.polyline([], {color: "#64748b", weight: 4, opacity: 0.78, dashArray: "7 8"}).addTo(leafletMap);
     deliveryLineRemain = window.L.polyline([], {color: "#475569", weight: 4.5, opacity: 0.65, dashArray: "8 8"}).addTo(leafletMap);

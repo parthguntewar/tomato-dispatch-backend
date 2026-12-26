@@ -84,7 +84,8 @@ class Handler(BaseHTTPRequestHandler):
         req_path = path if path is not None else urlsplit(getattr(self, "path", "/")).path
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Referrer-Policy", "no-referrer")
+        ref_policy = "strict-origin-when-cross-origin" if req_path in ("/", "/ui") else "no-referrer"
+        self.send_header("Referrer-Policy", ref_policy)
         csp = CSP_DOCS if req_path == "/docs" else CSP_UI if req_path in ("/", "/ui") else CSP_STRICT
         self.send_header("Content-Security-Policy", csp)
         proto = self.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower() if self.headers else ""
