@@ -27,6 +27,9 @@ Authenticated routes require `Authorization: Bearer <JWT>`. Orders use integer m
 
 | Method | Path | Access / purpose |
 | --- | --- | --- |
+| POST | `/api/auth/register` | Public, register customer/restaurant/rider (scrypt) |
+| POST | `/api/auth/login` | Public, sign in and issue HS256 JWT (IP + email rate-limited) |
+| GET | `/api/auth/me` | Authenticated user profile |
 | POST | `/api/orders` | Customer, create order |
 | POST | `/api/orders/:id/status` | Authorized participant, transition status |
 | GET | `/api/orders/:id` | Order participant or admin |
@@ -40,7 +43,7 @@ Authenticated routes require `Authorization: Bearer <JWT>`. Orders use integer m
 | POST | `/api/eval/actors` | Evaluation only, enabled by environment flag |
 | GET | `/docs` | Swagger UI |
 | GET | `/openapi.json` | OpenAPI specification |
-| GET | `/health` | Health check |
+| GET / HEAD | `/health` | Health check |
 
 ### Tracking events
 
@@ -77,7 +80,7 @@ Create a Render Blueprint from this repository and branch `main`. The blueprint 
 ## Tests and simulation
 
 ```powershell
-python -m unittest discover -s tests -p test_dispatch.py -v
+python -m unittest discover -s tests -v
 $env:ENABLE_EVAL_ACTORS="true"
 python -m tomato
 ```
@@ -92,7 +95,13 @@ The simulator pings every five seconds, deliberately tests one expired offer and
 
 ### Verified local run
 
-300/300 delivered, 0 stuck, 0 double assignments, 0 capacity violations and 0 HTTP 5xx. API latency was p50 **30.66 ms** and p95 **140.17 ms**. One late acceptance returned 409. Seven integration tests passed. Latency varies by environment.
+300/300 delivered in 125.83s (7,134 API requests), 0 stuck, 0 double assignments, 0 capacity violations, 0 HTTP 5xx, 0 unexpected errors and 0 worker failures. API latency was p50 **31.54 ms**, p95 **82.11 ms** and p99 **821.79 ms**. One late acceptance returned 409. 21 unit and integration tests passed. Latency varies by environment.
+
+### Bonus & security
+
+- **Rate limiting** is active with real-client IP keying (`X-Forwarded-For`), `429` + `Retry-After` responses, strict per-IP/per-email login limits, and exemptions for `/health`, `/docs`, `/openapi.json`, and UI routes. Batching and surge-aware assignment are not implemented.
+- **Dispatch Studio UI** (`/`, `/ui`) includes a Leaflet + OpenStreetMap map with OSRM Bengaluru road-snapped routing (and pre-baked fallback geometry), one-click **Run Quick Demo**, a horizontal 5-step stepper, a floating AI support drawer, and a **Sign In / Sign Up** modal backed by `scrypt` + hardened HS256 JWTs.
+- **Security headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS behind HTTPS, strict CSP (`frame-ancestors 'none'`, zero `unsafe-inline`/`unsafe-eval`), and `Referrer-Policy: strict-origin-when-cross-origin` on `/` and `/ui` (`no-referrer` on API routes).
 
 ## Design Notes
 

@@ -98,6 +98,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",content_type)
         self.send_header("Content-Length",str(len(raw)))
         self.send_header("Cache-Control","no-store")
+        has_unread_body = (
+            not getattr(self, "_body_read", False)
+            and self.headers is not None
+            and (self.headers.get("Content-Length", "0") != "0" or bool(self.headers.get("Transfer-Encoding")))
+        )
+        if has_unread_body:
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.write_security_headers()
         for key, value in (headers or {}).items():
             self.send_header(key, str(value))
@@ -125,7 +133,9 @@ class Handler(BaseHTTPRequestHandler):
             fail(400,"invalid_input","Invalid Content-Length")
         if n < 0 or n > 1048576:
             fail(413,"too_large","Request body too large")
-        return self.rfile.read(n)
+        raw = self.rfile.read(n)
+        self._body_read = True
+        return raw
 
     def parse_json(self, raw):
         try:
@@ -162,6 +172,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("OPTIONS")
 
     def handle_request(self, method):
+        self._body_read = False
         try:
             path = urlsplit(self.path).path
             allowed, retry_after = self.server.allow_request(self.client_ip(), path)

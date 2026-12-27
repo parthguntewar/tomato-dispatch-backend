@@ -296,6 +296,25 @@ class DispatchTests(unittest.TestCase):
         code,_ = self.req("/health",headers={"X-Forwarded-For":"203.0.113.10, 10.0.0.1"})
         self.assertEqual(code,200)
 
+    def test_unread_body_on_early_error_sets_connection_close(self):
+        # Exhaust eval bucket then confirm 429 on POST with unread body sends Connection: close.
+        payload = json.dumps({"riders":0,"restaurants":0,"customers":0,"near":{"lat":12.9716,"lng":77.5946}}).encode()
+        conn = http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=10)
+        try:
+            for _ in range(10):
+                conn.request("POST","/api/eval/actors",body=payload,headers={"Content-Type":"application/json","X-Forwarded-For":"198.51.100.200"})
+                r = conn.getresponse()
+                r.read()
+                self.assertEqual(r.status,200)
+            conn.request("POST","/api/eval/actors",body=payload,headers={"Content-Type":"application/json","X-Forwarded-For":"198.51.100.200"})
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status,429)
+            self.assertEqual((r.getheader("Connection") or "").lower(),"close")
+            self.assertGreaterEqual(int(r.getheader("Retry-After")),1)
+        finally:
+            conn.close()
+
     def test_sse_replay_preserves_recorded_status_and_closes_on_terminal(self):
         a = self.actors()
         oid = self.ready(a,"sse-replay")
